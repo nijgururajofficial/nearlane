@@ -24,6 +24,20 @@ final class PeerConnection {
     var wasSession = false
     /// The phone's screen is off.
     var relaxed = false
+    /// How often this phone may set the clipboard.
+    var clips = RateLimit(count: 20, per: 10)
+
+    /// Frames handled before other phones and the rest of the server get a turn.
+    private static let framesPerTurn = 64
+    /// Pairing takes three messages, and a session one. All of them are short.
+    private static let maxEarlyMessages = 8
+    private static let maxEarlyFrame = 64 * 1024
+    /// Read and thrown away after a last message. Closing with unread data could keep the phone from seeing it.
+    private static let maxDiscarded = 256 * 1024
+    private var earlyMessages = 0
+    private var discarded = 0
+    /// Something is still expected after the last message.
+    private var awaitsAnswer = false
 
     var onReady: (() -> Void)?
     var onMessage: ((IncomingMessage) -> Void)?
@@ -59,6 +73,9 @@ final class PeerConnection {
     private func readPeerFingerprint() -> Fingerprint? {
         guard let tls = connection.metadata(definition: NWProtocolTLS.definition) as? NWProtocolTLS.Metadata
         else { return nil }
+        // Both apps offer only this one, so anything else is not Nearlane, or a version that is not compatible.
+        guard let alpn = sec_protocol_metadata_get_negotiated_protocol(tls.securityProtocolMetadata),
+              String(cString: alpn) == NearlaneProtocol.alpn else { return nil }
         var leaf: SecCertificate?
         _ = sec_protocol_metadata_access_peer_certificate_chain(tls.securityProtocolMetadata) { cert in
             if leaf == nil { leaf = sec_certificate_copy_ref(cert).takeRetainedValue() }
@@ -91,28 +108,52 @@ final class PeerConnection {
         timer.resume()
     }
 
+    /// Reading stops for good after a last message, unless an answer to it matters.
+    private var reads: Bool { phase != .closing || awaitsAnswer }
+
     private func receive() {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 256 * 1024) { [weak self] data, _, done, error in
             guard let self, !self.closed else { return }
-            do {
-                if let data {
+            if let data {
+                if self.reads {
                     self.decoder.append(data)
                     if self.phase == .session { self.closeAfter(self.idleTimeout) }
-                    while !self.closed, let frame = try self.decoder.next() {
-                        switch frame.kind {
-                        case .json: self.onMessage?(try IncomingMessage(json: frame.body))
-                        case .binary:
-                            guard self.phase == .session || self.phase == .closing else { return self.close() }
-                            self.onChunk?(frame.body)
-                        case .video:
-                            guard self.phase == .session || self.phase == .closing else { return self.close() }
-                            self.onVideo?(frame.body)
-                        }
-                    }
-                }
-            } catch { return self.close("bad_message") }
-            if done || error != nil { return self.close(done ? "phone_closed" : "network_error") }
-            if !self.closed { self.receive() }
+                } else { self.discarded += data.count }
+            }
+            self.drain(ended: done ? "phone_closed" : error != nil ? "network_error" : nil)
+        }
+    }
+
+    /// Handles what has arrived, a limited number of frames at a time, then reads on.
+    private func drain(ended: StaticString?) {
+        guard !closed else { return }
+        var left = Self.framesPerTurn
+        do {
+            while reads {
+                decoder.maxLength = wasSession ? NearlaneProtocol.maxFrameLength : Self.maxEarlyFrame
+                guard let frame = try decoder.next() else { break }
+                try take(frame)
+                guard !closed else { return }
+                left -= 1
+                if left == 0 { return queue.async { [weak self] in self?.drain(ended: ended) } }
+            }
+        } catch { return close("bad_message") }
+        if let ended { return close(ended) }
+        if !reads { decoder.reset() }
+        // Past this, the phone is not going to hang up by itself. The deadline closes the connection.
+        if reads || discarded < Self.maxDiscarded { receive() }
+    }
+
+    private func take(_ frame: Frame) throws {
+        if !wasSession {
+            earlyMessages += 1
+            guard earlyMessages <= Self.maxEarlyMessages else { return close("bad_message") }
+        }
+        switch frame.kind {
+        case .json: onMessage?(try IncomingMessage(json: frame.body))
+        case .binary, .video:
+            guard wasSession else { return close("bad_message") }
+            if frame.kind == .binary { onChunk?(frame.body) } else { onVideo?(frame.body) }
         }
     }
 
@@ -135,10 +176,12 @@ final class PeerConnection {
         })
     }
 
-    /// Sends a last message, then gives the phone a moment to read it and hang up first.
-    func finish<P: MessagePayload>(_ type: MessageType, _ payload: P, re: String? = nil) {
+    /// Sends a last message, then gives the phone a moment to read it and hang up first. Whatever it still says is
+    /// ignored, unless `awaitsAnswer`.
+    func finish<P: MessagePayload>(_ type: MessageType, _ payload: P, re: String? = nil, awaitsAnswer: Bool = false) {
         guard phase != .closing else { return }
         phase = .closing
+        self.awaitsAnswer = awaitsAnswer
         send(type, payload, re: re)
         closeAfter(2)
     }
@@ -152,5 +195,20 @@ final class PeerConnection {
         connection.cancel()
         onClose?()
         onReady = nil; onMessage = nil; onChunk = nil; onVideo = nil; onClose = nil
+    }
+}
+
+/// Allows a number of things in any stretch of time.
+struct RateLimit {
+    let count: Int, per: TimeInterval
+    private var times: [TimeInterval] = []
+
+    init(count: Int, per: TimeInterval) { self.count = count; self.per = per }
+
+    mutating func allow(at now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
+        times.removeAll { now - $0 >= per }
+        guard times.count < count else { return false }
+        times.append(now)
+        return true
     }
 }

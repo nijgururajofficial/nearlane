@@ -3,8 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
-<title>Nearlane</title>
-<meta name="description" content="Notifications, clipboard, files and photos between your Android phone and your Mac, straight over your own Wi-Fi. No account, no cloud.">
+<title>Nearlane: your Android phone on your Mac</title>
+<meta name="description" content="An Android to Mac companion app: notifications, clipboard, files, photos, screen mirroring and camera, straight over your own Wi-Fi. No account, no cloud.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Nearlane: your Android phone on your Mac">
+<meta property="og:description" content="Notifications, clipboard, files, photos, screen mirroring and camera, straight over your own Wi-Fi. No account, no cloud.">
+<link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="style.css">
 <style>
 main>section{padding-block:clamp(48px,7vw,96px)}
@@ -12,17 +16,9 @@ main>section{padding-block:clamp(48px,7vw,96px)}
 .hero{padding-block:clamp(28px,4vw,56px) 0!important;text-align:center;overflow:hidden}
 .hero p{font-size:clamp(18px,2vw,21px);max-width:34em;margin:20px auto 0;color:var(--mute)}
 .go{display:inline-block;margin-top:26px;background:var(--pri);color:var(--onpri);text-decoration:none;font-weight:650;padding:13px 26px;border-radius:99px}
-.scene{position:relative;max-width:900px;margin:clamp(32px,4vw,48px) auto 0;padding:0 4%;display:grid;grid-template-columns:minmax(0,1fr) 11% 23%;align-items:end}
-.mac{border-radius:18px 18px 0 0;background:#1f1f1f;padding:10px 10px 0;aspect-ratio:1.5}
-.desk{height:100%;border-radius:9px 9px 0 0;background:linear-gradient(150deg,#3f74e8,#9cc0ff 70%,#d5e4ff);padding:4%;display:flex;flex-direction:column;align-items:flex-end;gap:10px;text-align:left}
-.note{background:var(--up);color:var(--ink);border-radius:16px;padding:12px 15px;width:min(290px,78%);font-size:14px;line-height:1.4;box-shadow:0 12px 30px -14px #0009}
-.note b{display:block}.note span{color:var(--mute)}
-.note i{font-style:normal;color:var(--pri);font-weight:650;display:block;margin-top:5px}
-.phone{border-radius:26px 26px 0 0;background:#1f1f1f;padding:7px 7px 0;aspect-ratio:.56}
-.face{height:100%;border-radius:20px 20px 0 0;background:linear-gradient(200deg,#ffd9bf,#f29a62 60%,#c5602a);display:flex;flex-direction:column;align-items:center;color:#431b04;padding-top:30%;font-weight:650;font-size:clamp(20px,3.4vw,38px);line-height:1.1;letter-spacing:-.02em}
-.face small{font-size:clamp(11px,1.2vw,14px);font-weight:500;letter-spacing:0}
-.lane{position:relative;align-self:center;margin:0 7px;border-top:3px dashed var(--pri)}
-.lane::after{content:"";position:absolute;width:13px;height:13px;border-radius:50%;background:var(--ok);top:-8px;left:calc(50% - 6px)}
+.beta{font-size:16px!important;margin-top:14px!important}
+.shot{display:block;width:100%;max-width:1000px;height:auto;margin:clamp(32px,4vw,48px) auto 0}
+.small{font-size:14px!important;margin-top:12px!important}
 .what{background:var(--card);border-block:1px solid var(--line)}
 .rows{margin-top:36px;display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:34px 44px}
 .rows p{color:var(--mute);margin-top:5px}
@@ -34,7 +30,6 @@ ol li{counter-increment:s;display:grid;grid-template-columns:44px minmax(0,1fr);
 ol li::before{content:counter(s);width:44px;height:44px;border-radius:50%;background:var(--pri);color:var(--onpri);display:grid;place-items:center;font-weight:700}
 ol p{color:var(--mute)}
 .need{margin-top:40px;max-width:760px}
-@media(max-width:600px){.scene{padding:0;grid-template-columns:minmax(0,1fr) 9% 27%}.mac{aspect-ratio:1.02}.note{padding:9px 11px;font-size:13px;width:94%}.note:last-child{display:none}}
 </style>
 </head>
 <body>
@@ -42,20 +37,17 @@ ol p{color:var(--mute)}
 <main>
 <section class="hero">
   <h1>Your Android, at home on your Mac</h1>
-  <p>See your phone's notifications, share a clipboard and move files, straight over your own Wi-Fi. No account and no cloud.</p>
+  <p>An Android to Mac companion app. Answer notifications, share a clipboard, move files and use your phone's screen, straight over your own Wi-Fi. No account and no cloud.</p>
   <a class="go" href="#start">Get started</a>
-  <div class="scene" role="img" aria-label="A Mac showing a message notification and a received file from the Android phone beside it">
-    <div class="mac"><div class="desk">
-      <div class="note"><b>Maya</b>Train gets in at 6:40. Pick me up?<i>Reply</i></div>
-      <div class="note"><b>File from your phone</b><span>boarding-pass.pdf</span></div>
-    </div></div>
-    <div class="lane"></div>
-    <div class="phone"><div class="face">6:12<small>Tuesday</small></div></div>
-  </div>
+  <p class="beta">This is an early beta. Nobody independent has reviewed its security yet, and you build the Mac app yourself.</p>
+  <img class="shot" src="nearlane.webp" width="1211" height="854" alt="Nearlane on a Mac, with the phone's battery, storage and tools in one window and the phone's screen in another">
+  <p class="small">Shown with the Android emulator.</p>
 </section>
 <section class="what" id="what"><div class="in">
   <h2>The phone can stay in your pocket</h2>
   <div class="rows">
+    <div><h3>Your phone's screen in a window</h3><p>See it on the Mac, then click, scroll and type to use it. The phone asks first, every time. No sound yet.</p></div>
+    <div><h3>Your phone's camera</h3><p>See it live on the Mac, front or back. The phone asks first here too.</p></div>
     <div><h3>Notifications you can answer</h3><p>They appear as Mac notifications. Reply where the app allows it, and dismiss them on both at once. Choose which apps show up.</p></div>
     <div><h3>One clipboard</h3><p>Copy text on the Mac and paste it on the phone. Android guards its clipboard, so going back takes one tap or opening Nearlane.</p></div>
     <div><h3>Files, both ways</h3><p>Drop a file on the Mac window, or tap Share on the phone. Every file is checked on arrival, so you never get half of one.</p></div>
@@ -76,13 +68,13 @@ ol p{color:var(--mute)}
 <section class="start" id="start"><div class="in">
   <h2>From install to first file in five steps</h2>
   <ol>
-    <li><div><h3>Install both apps</h3><p>Nearlane for Mac, and Nearlane for Android on your phone. <a href="https://github.com/nijgururajofficial/nearlane#install">Both are on GitHub</a>, with the steps.</p></div></li>
+    <li><div><h3>Install both apps</h3><p>You build the Mac app with one command, which takes a few minutes. <a href="https://github.com/nijgururajofficial/nearlane#install">The steps for both are on GitHub</a>.</p></div></li>
     <li><div><h3>Join the same Wi-Fi</h3><p>Guest networks often keep devices apart, so use your normal one.</p></div></li>
     <li><div><h3>Scan the code</h3><p>Click Pair a Phone on the Mac and scan the code with Nearlane on the phone. Check that both show the same six digits.</p></div></li>
     <li><div><h3>Allow notifications</h3><p>Nearlane shows you which switch to turn on. You can skip this and still use everything else.</p></div></li>
     <li><div><h3>Send your first file</h3><p>Drop one on the Mac window. It lands in Downloads on your phone.</p></div></li>
   </ol>
-  <p class="need"><b>You need</b> a Mac with macOS 15.6 or later and a phone with Android 10 or later. Nearlane is in beta: expect rough edges.</p>
+  <p class="need"><b>You need</b> a Mac with macOS 15.6 or later and a phone with Android 10 or later.</p>
 </div></section>
 </main>
 <footer><span>Nearlane beta</span><a href="privacy.html">Privacy</a><a href="https://github.com/nijgururajofficial/nearlane">Source code</a></footer>

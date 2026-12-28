@@ -43,32 +43,6 @@ extension DeviceStatus {
     }
 }
 
-/// Battery, storage, system and signal in a few short lines.
-struct StatusSummary: View {
-    let status: DeviceStatus
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Label("\(status.batteryPercent)%, \(status.power)", systemImage: status.batterySymbol)
-            if let free = status.storageFree {
-                Label([free, status.storageTotal].compactMap { $0 }.joined(separator: " "), systemImage: "internaldrive")
-            }
-            Label(status.connection, systemImage: "wifi")
-            Label("\(status.model), Android \(status.osVersion)", systemImage: "info.circle")
-        }
-        .labelStyle(AlignedLabel())
-    }
-}
-
-private struct AlignedLabel: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 8) {
-            configuration.icon.frame(width: 22).foregroundStyle(.secondary)
-            configuration.title
-        }
-    }
-}
-
 struct RingButton: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var tools: PhoneTools
@@ -225,7 +199,7 @@ struct SendView: View {
         Task {
             let sent = await tools.send(trimmed, to: target.id)
             sending = false
-            if sent { text = ""; close() } else { problem = "Not sent. The phone didn't answer." }
+            if sent { text = ""; close() } else { problem = tools.status[target.id]?.allows(.text) == false ? "Not sent. It's turned off on the phone." : "Not sent. The phone didn't answer." }
         }
     }
 }

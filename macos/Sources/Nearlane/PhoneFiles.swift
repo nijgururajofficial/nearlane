@@ -125,6 +125,10 @@ final class PhoneFiles: ObservableObject {
             case .unreadable: "failed_unreadable"
             case .gone: "failed_gone"
             case .folder: "failed_folder"
+            case .busy: "failed_busy"
+            case .stalled: "failed_stalled"
+            case .tooLarge: "failed_too_large"
+            case .notAllowed: "failed_not_allowed"
             }
         }
     }
@@ -136,7 +140,10 @@ final class PhoneFiles: ObservableObject {
         case .active:
             let speed = t.bytesPerSecond > 0 ? ", \(size(Int64(t.bytesPerSecond)))/s" : ""
             return "\(size(t.bytes)) of \(size(t.size))\(speed)"
-        case .done: return "\(t.incoming ? "From" : "To") phone, \(size(t.size)), \(t.started.formatted(date: .omitted, time: .shortened))"
+        case .done:
+            let what = "\(t.incoming ? "From" : "To") phone, \(size(t.size)), \(t.started.formatted(date: .omitted, time: .shortened))"
+            return t.unmarked ? "\(what). macOS won't check this one before it opens, so open it only if you trust it." : what
+        case .failed where t.interrupted: return "The connection dropped. It continues when your phone is back."
         case .cancelled: return "Cancelled"
         case .failed(let problem):
             switch problem {
@@ -147,6 +154,10 @@ final class PhoneFiles: ObservableObject {
             case .unreadable: return "The file couldn't be read"
             case .gone: return "No longer on the phone"
             case .folder: return "Folders can't be sent. Compress it first."
+            case .busy: return "Too many files at once. Try again in a moment."
+            case .stalled: return "The phone stopped sending"
+            case .tooLarge: return "Too large to send"
+            case .notAllowed: return "Turned off on the phone, in Nearlane's settings"
             }
         }
     }
@@ -181,25 +192,73 @@ final class PhoneFiles: ObservableObject {
 
     /// The phone's pictures or its permission changed. Only matters once someone has looked at them.
     func photosChanged(_ device: Fingerprint) {
-        if albums[device] != nil || loading.contains(device) { loadPhotos(device) }
+        if albums[device] != nil || albumProblems.contains(device) || loading.contains(device) { loadPhotos(device) }
     }
 
     func thumbnail(_ photo: PhotoInfo, on device: Fingerprint) async -> NSImage? { await image(photo, device, 320) }
     func preview(_ photo: PhotoInfo, on device: Fingerprint) async -> NSImage? { await image(photo, device, Self.previewPixels) }
 
-    func cachedThumbnail(_ photo: PhotoInfo, on device: Fingerprint) -> NSImage? { images.object(forKey: Self.key(photo, device, 320)) }
+    func cachedThumbnail(_ photo: PhotoInfo, on device: Fingerprint) -> NSImage? { images.object(forKey: Self.key(photo, device, 320) as NSString) }
 
     /// The size is part of the key because editing a photo keeps its ID.
-    private static func key(_ photo: PhotoInfo, _ device: Fingerprint, _ pixels: Int) -> NSString { "\(device)|\(photo.id)|\(photo.size)|\(pixels)" as NSString }
+    private static func key(_ photo: PhotoInfo, _ device: Fingerprint, _ pixels: Int) -> String { "\(device)|\(photo.id)|\(photo.size)|\(pixels)" }
 
     private func image(_ photo: PhotoInfo, _ device: Fingerprint, _ pixels: Int) async -> NSImage? {
         let key = Self.key(photo, device, pixels)
-        if let known = images.object(forKey: key) { return known }
-        guard let server else { return nil }
-        let data = await withCheckedContinuation { done in server.fetchPhotoImage(device, id: photo.id, maxPixels: pixels) { done.resume(returning: $0) } }
-        guard let data, let image = NSImage(data: data) else { return nil }
-        images.setObject(image, forKey: key, cost: Int(image.size.width * image.size.height) * 4)
-        return image
+        if let known = images.object(forKey: key as NSString) { return known }
+        let waiter = UUID()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { done in
+                guard server != nil, !Task.isCancelled else { return done.resume(returning: nil) }
+                fetches[key, default: Fetch(device: device, id: photo.id, pixels: pixels)].waiters[waiter] = done
+                if fetches[key]?.running == false {
+                    queued.removeAll { $0 == key }
+                    queued.append(key)
+                }
+                fetchNext()
+            }
+        } onCancel: {
+            Task { @MainActor in self.stopWaiting(waiter, for: key) }
+        }
+    }
+
+    /// One picture being fetched, however many views want it.
+    private struct Fetch {
+        let device: Fingerprint, id: String, pixels: Int
+        var running = false
+        var waiters: [UUID: CheckedContinuation<NSImage?, Never>] = [:]
+    }
+    private var fetches: [String: Fetch] = [:]
+    /// Newest last.
+    private var queued: [String] = []
+    private static let maxFetches = 6
+
+    /// Newest first, because that is what is on screen after scrolling.
+    private func fetchNext() {
+        while fetches.values.filter(\.running).count < Self.maxFetches, let key = queued.popLast() {
+            guard let fetch = fetches[key], let server else { continue }
+            fetches[key]?.running = true
+            server.fetchPhotoImage(fetch.device, id: fetch.id, maxPixels: fetch.pixels) { [weak self] data in
+                Task { @MainActor in self?.fetched(key, data) }
+            }
+        }
+    }
+
+    private func fetched(_ key: String, _ data: Data?) {
+        let image = data.flatMap(NSImage.init(data:))
+        if let image { images.setObject(image, forKey: key as NSString, cost: Int(image.size.width * image.size.height) * 4) }
+        fetches.removeValue(forKey: key)?.waiters.values.forEach { $0.resume(returning: image) }
+        fetchNext()
+    }
+
+    /// The view scrolled away.
+    private func stopWaiting(_ waiter: UUID, for key: String) {
+        guard let done = fetches[key]?.waiters.removeValue(forKey: waiter) else { return }
+        done.resume(returning: nil)
+        if let fetch = fetches[key], !fetch.running, fetch.waiters.isEmpty {
+            fetches[key] = nil
+            queued.removeAll { $0 == key }
+        }
     }
 
     /// Copies originals to the save folder.

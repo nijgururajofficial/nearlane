@@ -17,6 +17,13 @@ body:
     attributes:
       label: Steps to make it happen again
   - type: input
+    id: version
+    attributes:
+      label: Nearlane version on each device
+      description: Settings shows it in both apps. If you built it yourself, add what `git rev-parse --short HEAD` prints.
+      placeholder: Mac 0.1.0 (09bdc62), phone 0.1.0
+    validations: { required: true }
+  - type: input
     id: mac
     attributes:
       label: Mac and macOS version

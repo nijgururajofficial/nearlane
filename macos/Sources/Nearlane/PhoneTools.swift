@@ -88,9 +88,12 @@ final class PhoneTools: ObservableObject {
         }
     }
 
+    private func allows(_ feature: PhoneFeature, _ device: Fingerprint) -> Bool { status[device]?.allows(feature) != false }
+
     // MARK: Ring
 
     func ring(_ device: Fingerprint, _ on: Bool) {
+        guard !on || allows(.ring, device) else { return rings[device] = .failed("It's turned off on the phone.") }
         rings[device] = on ? .asking : nil
         server?.ring(device, on) { [weak self] ringing in
             Task { @MainActor in
@@ -142,7 +145,7 @@ final class PhoneTools: ObservableObject {
         // Something newer was asked for meanwhile. Its timer may already have run.
         if soundChanges[device] != nil { return sendSound(device) }
         sounds[device] = confirmedSounds[device]
-        guard let now else { soundProblems[device] = "The phone didn't answer."; return }
+        guard let now else { soundProblems[device] = allows(.sound, device) ? "The phone didn't answer." : "It's turned off on the phone."; return }
         if change.doNotDisturb == false, now.doNotDisturb, now.mode == .silent {
             soundProblems[device] = "This phone keeps Do Not Disturb on while silent."
         } else if (change.mode ?? now.mode) != now.mode || (change.doNotDisturb ?? now.doNotDisturb) != now.doNotDisturb {
@@ -188,6 +191,15 @@ final class ClipboardSync: ObservableObject {
     var server: HostServer? {
         didSet { gate = server.map { ClipboardGate(origin: $0.fingerprint) }; server?.setClipboardPaused(paused) }
     }
+    /// Nobody copies anything while the displays are off.
+    private var displaysAsleep = false { didSet { if displaysAsleep != oldValue { keepTime() } } }
+
+    init() {
+        let center = NSWorkspace.shared.notificationCenter
+        for (name, asleep) in [(NSWorkspace.screensDidSleepNotification, true), (NSWorkspace.screensDidWakeNotification, false)] {
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.displaysAsleep = asleep } }
+        }
+    }
 
     private let pasteboard = ClipboardSync.board
     private var gate: ClipboardGate?
@@ -213,12 +225,16 @@ final class ClipboardSync: ObservableObject {
 
     private func apply() {
         server?.setClipboardPaused(paused)
-        timer?.invalidate()
-        timer = nil
-        guard hasPhone, !paused else { return }
         // What was copied before this moment stays here.
         seen = pasteboard.changeCount
-        refreshPermission()
+        if hasPhone, !paused { refreshPermission() }
+        keepTime()
+    }
+
+    private func keepTime() {
+        timer?.invalidate()
+        timer = nil
+        guard hasPhone, !paused, !displaysAsleep else { return }
         // macOS has no notification for clipboard changes. Reading the counter is cheap.
         let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.check() } }
         timer.tolerance = 0.2
@@ -252,7 +268,7 @@ final class ClipboardSync: ObservableObject {
     func sendNow(to device: Fingerprint) async -> (sent: Bool, message: String) {
         guard let server else { return (false, "Your phone isn't connected.") }
         // Separate from the usual gate, so the same text can be sent twice.
-        var once = ClipboardGate(origin: server.fingerprint)
+        let once = ClipboardGate(origin: server.fingerprint)
         let types = Set(pasteboard.types?.map(\.rawValue) ?? [])
         let marks = types.intersection(Self.skip)
         if marks.contains(NSPasteboard.PasteboardType.fileURL.rawValue) { return (false, "That's a file. Use Send File instead.") }
@@ -262,11 +278,12 @@ final class ClipboardSync: ObservableObject {
         let text = await Task.detached { Self.board.string(forType: .string) }.value
         refreshPermission()
         guard let text, !text.isEmpty else { return (false, needsPermission ? "macOS isn't letting Nearlane read the clipboard." : "There's no text on the clipboard.") }
-        guard let push = once.outgoing(text) else { return (false, "That's too long to send.") }
-        gate?.note(text)
+        guard var push = once.outgoing(text) else { return (false, "That's too long to send.") }
+        // The phone may have copied something else since it last had this.
+        push.asked = true
         let answer = await withCheckedContinuation { done in server.sendClipboard(device, push) { done.resume(returning: $0) } }
         return switch answer {
-        case "done": (true, "Ready to paste on your phone.")
+        case "done": delivered(push)
         case "paused": (false, "Clipboard sync is paused on the phone.")
         default: (false, "The phone didn't answer.")
         }
@@ -277,7 +294,15 @@ final class ClipboardSync: ObservableObject {
         refreshPermission()
         // Something newer was copied meanwhile, perhaps a password. The next check looks at it afresh.
         guard let text, !paused, pasteboard.changeCount == expected, let push = gate?.outgoing(text) else { return }
-        server?.pushClipboard(push)
+        server?.pushClipboard(push) { [weak self] arrived in
+            // Until it has arrived, copying the same text again sends it again.
+            if arrived { Task { @MainActor in self?.gate?.delivered(push) } }
+        }
+    }
+
+    private func delivered(_ push: ClipboardPush) -> (sent: Bool, message: String) {
+        gate?.delivered(push)
+        return (true, "Ready to paste on your phone.")
     }
 
     func receive(_ push: ClipboardPush) {

@@ -63,21 +63,6 @@ struct IconBadge: View {
     }
 }
 
-struct StatusChip: View {
-    let text: String
-    var symbol: String?
-    var tone = Tone.green
-
-    var body: some View {
-        HStack(spacing: 5) {
-            if let symbol { Image(systemName: symbol).accessibilityHidden(true) }
-            Text(text)
-        }
-        .font(.callout.weight(.semibold)).foregroundStyle(tone.ink).lineLimit(1).fixedSize()
-        .padding(.horizontal, 11).padding(.vertical, 5).background(tone.tint, in: Capsule())
-    }
-}
-
 struct PillButtonStyle: ButtonStyle {
     enum Kind { case primary, plain, warning }
     var kind = Kind.plain

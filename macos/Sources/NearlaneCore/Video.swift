@@ -124,3 +124,29 @@ public struct H264Reader {
         return ranges.map { data.subdata(in: data.startIndex + $0.lowerBound..<data.startIndex + $0.upperBound) }
     }
 }
+
+/// Keeps a slow decoder from falling further and further behind. Once too many pictures wait, the rest are dropped until
+/// one that can be drawn without them.
+public final class FrameGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private let limit: Int
+    private var waiting = 0
+    private var dropping = false
+
+    public init(limit: Int = 12) { self.limit = limit }
+
+    /// Whether to decode this one. Call `leave` when that is finished.
+    public func enter(keyframe: Bool) -> Bool {
+        lock.withLock {
+            if waiting >= limit { dropping = true }
+            if dropping {
+                guard keyframe, waiting < limit else { return false }
+                dropping = false
+            }
+            waiting += 1
+            return true
+        }
+    }
+
+    public func leave() { lock.withLock { waiting -= 1 } }
+}

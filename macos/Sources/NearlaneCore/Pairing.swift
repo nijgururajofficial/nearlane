@@ -77,6 +77,13 @@ public struct PairingSecrets {
     }
 }
 
+/// The secret must not reach a log, not even as part of a snapshot that holds this.
+extension PairingPayload: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    public var description: String { "PairingPayload(hidden)" }
+    public var debugDescription: String { description }
+    public var customMirror: Mirror { Mirror(self, children: []) }
+}
+
 /// Contents of the QR code: `nearlane://pair?v=1&fp=…&s=…&n=…&h=…&p=…`
 public struct PairingPayload: Equatable, Sendable {
     public var fingerprint: Fingerprint

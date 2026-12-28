@@ -62,7 +62,7 @@ public final class HostServer: @unchecked Sendable {
     private var offer: Offer?
     private var candidate: Candidate?
     private var offerTimer: DispatchWorkItem?
-    private struct PendingReply { let peer: ObjectIdentifier; let done: (IncomingMessage?) -> Void }
+    private struct PendingReply { let peer: ObjectIdentifier; let answers: Set<MessageType>; let done: (IncomingMessage?) -> Void }
     private var pending: [String: PendingReply] = [:]
     private var snapshot = HostSnapshot() { didSet { if snapshot != oldValue { onChange?(snapshot) } } }
 
@@ -80,14 +80,14 @@ public final class HostServer: @unchecked Sendable {
     public var onNotification: (@Sendable (NotificationEvent) -> Void)?
 
     public init(store: TrustStore, name: String, appVersion: String, advertise: Bool = true, log: EventLog = EventLog(),
-                versions: ClosedRange<Int> = NearlaneProtocol.supportedVersions) {
+                versions: ClosedRange<Int> = NearlaneProtocol.supportedVersions, fileTimeouts: FileTimeouts = FileTimeouts()) {
         self.log = log
         self.versions = versions
         self.store = store
         self.name = String(name.prefix(64))
         self.appVersion = appVersion
         self.advertise = advertise
-        files = FileEngine(host: self, queue: queue)
+        files = FileEngine(host: self, queue: queue, timeouts: fileTimeouts)
     }
 
     public var fingerprint: Fingerprint { store.identity.fingerprint }
@@ -158,6 +158,7 @@ public final class HostServer: @unchecked Sendable {
             listener?.cancel()
             listener = nil
             if snapshot.pairing != .idle { dropCandidate(); endPairing(.idle) }
+            if reason == .quit { files.quit() }
             for peer in peers.values where peer.phase == .session {
                 told.enter()
                 let previous = peer.onClose
@@ -254,7 +255,9 @@ public final class HostServer: @unchecked Sendable {
     // MARK: Connections
 
     private func accept(_ connection: NWConnection) {
-        guard peers.values.filter({ $0.phase != .session }).count < Self.maxUnpairedConnections
+        // The listener is on every interface, so a router or VPN could let someone in from elsewhere.
+        guard LocalAddresses.isNearby(connection.endpoint),
+              peers.values.filter({ $0.phase != .session }).count < Self.maxUnpairedConnections
         else { return connection.cancel() }
         let peer = PeerConnection(connection: connection, queue: queue)
         let key = ObjectIdentifier(peer)
@@ -267,12 +270,13 @@ public final class HostServer: @unchecked Sendable {
         peer.onVideo = { [weak self, weak peer] in if let peer { self?.receiveVideo($0, from: peer) } }
         peer.onClose = { [weak self] in
             guard let self, let peer = self.peers.removeValue(forKey: key) else { return }
+            // First, so the answers given up on below don't count as failures of their own.
+            if let fp = peer.fingerprint, self.session(fp) == nil { self.files.disconnected(fp, comesBack: self.store.device(fp) != nil) }
             for (id, reply) in self.pending where reply.peer == key {
                 self.pending[id] = nil
                 reply.done(nil)
             }
             if self.candidate?.peer === peer { self.endPairing(.failed("The phone disconnected before pairing finished.")) }
-            if let fp = peer.fingerprint, self.session(fp) == nil { self.files.disconnected(fp) }
             if peer.wasSession {
                 self.log.add("disconnected", .code("why", peer.ending), .count("lasted_seconds", Int(Date().timeIntervalSince(peer.connectedAt))))
             }
@@ -296,6 +300,7 @@ public final class HostServer: @unchecked Sendable {
 
     private func handle(_ message: IncomingMessage, from peer: PeerConnection) throws {
         guard let fp = peer.fingerprint else { return peer.close() }
+        guard peer.phase == .awaitingHello || message.version == peer.version else { return peer.close("bad_message") }
         switch (peer.phase, message.type) {
         case (.awaitingHello, .hello):
             try handleHello(message, from: peer, fp)
@@ -319,13 +324,23 @@ public final class HostServer: @unchecked Sendable {
              (.session, .clipboardResult), (.session, .shareAck), (.session, .wallpaperData),
              (.session, .fileAccept), (.session, .fileReject), (.session, .fileResult),
              (.session, .photosListResult), (.session, .photosImageData), (.session, .appsListResult):
-            resolve(message)
+            resolve(message, from: peer)
         case (.session, .clipboardPush):
             let push = try message.payload(ClipboardPush.self)
+            // Phones only pass on what was copied on them, so the origin has to be the key they connected with.
+            guard ClipboardGate.fits(push.text), push.origin == fp.description, peer.clips.allow() else {
+                peer.send(.clipboardResult, ClipboardResult(status: "refused"), re: message.id)
+                return
+            }
             peer.send(.clipboardResult, ClipboardResult(status: clipboardPaused ? "paused" : "done"), re: message.id)
             if !clipboardPaused { onTool?(.clipboard(fp, push)) }
         case (.session, .shareText):
-            onTool?(.shared(fp, text: try message.payload(ShareText.self).text))
+            let text = try message.payload(ShareText.self).text
+            guard ClipboardGate.fits(text) else {
+                peer.send(.error, ErrorPayload(code: ErrorCode.badRequest, message: "That text is too long."), re: message.id)
+                return
+            }
+            onTool?(.shared(fp, text: text))
             peer.send(.shareAck, EmptyPayload(), re: message.id)
         case (.session, .deviceStatus):
             let status = try message.payload(DeviceStatus.self)
@@ -336,10 +351,10 @@ public final class HostServer: @unchecked Sendable {
             onTool?(.status(fp, status))
         case (.session, .soundState):
             onTool?(.sound(fp, try message.payload()))
-            resolve(message)
+            resolve(message, from: peer)
         case (.session, .ringState):
             onTool?(.ringing(fp, try message.payload(RingState.self).ringing))
-            resolve(message)
+            resolve(message, from: peer)
         case (.session, .wallpaperState):
             onTool?(.wallpaper(fp, try message.payload()))
         case (.session, .wallpaperGet):
@@ -354,7 +369,7 @@ public final class HostServer: @unchecked Sendable {
             let state = try message.payload(VideoState.self)
             if state.state == .ended { peer.video = nil }
             // An answer goes to whoever asked.
-            if message.re != nil { resolve(message) } else { onTool?(.video(fp, state)) }
+            if message.re != nil { resolve(message, from: peer) } else { onTool?(.video(fp, state)) }
         case (.session, .photosChanged):
             onTool?(.photosChanged(fp))
         case (.session, .notificationState):
@@ -369,7 +384,7 @@ public final class HostServer: @unchecked Sendable {
             peer.finish(.unpairAck, EmptyPayload(), re: message.id)
             refreshDevices()
         case (.session, .error):
-            resolve(message)
+            resolve(message, from: peer)
         case (.session, .pong), (.session, .pairConfirm):
             break
         case (.session, _):
@@ -426,6 +441,7 @@ public final class HostServer: @unchecked Sendable {
         peer.connectedAt = Date()
         peer.startPinging()
         if let wallpaper { peer.send(.wallpaperState, wallpaper.state) }
+        files.connected(fp)
         if var device = store.device(fp) {
             device.name = peer.name
             device.lastSeen = Date()
@@ -460,7 +476,11 @@ public final class HostServer: @unchecked Sendable {
             }
             let hosts = LocalAddresses.ipv4()
             guard !asleep else { return }
-            guard !hosts.isEmpty else { return endPairing(.failed("Connect this Mac to Wi-Fi, then try again.")) }
+            guard !hosts.isEmpty else {
+                return endPairing(.failed(LocalAddresses.hasOnlyPublic
+                    ? "This network gives your Mac a public internet address. For safety, Nearlane works only on private networks, such as home Wi-Fi."
+                    : "Connect this Mac to Wi-Fi, then try again."))
+            }
             let payload = PairingPayload(fingerprint: fingerprint, secret: .random(16), name: name, hosts: hosts, port: port)
             let expires = Date().addingTimeInterval(seconds)
             offer = Offer(payload: payload, expires: expires)
@@ -557,7 +577,8 @@ public final class HostServer: @unchecked Sendable {
             log.add("unpaired")
             outdated[fp] = nil
             peers.values.filter { $0.phase == .session && $0.fingerprint == fp }
-                .forEach { $0.finish(.unpair, EmptyPayload()) }
+                .forEach { $0.finish(.unpair, EmptyPayload(), awaitsAnswer: true) }
+            files.disconnected(fp, comesBack: false)
             refreshDevices()
         }
     }
@@ -568,13 +589,16 @@ public final class HostServer: @unchecked Sendable {
                                             done: @escaping (IncomingMessage?) -> Void) {
         guard let peer = session(fp) else { return done(nil) }
         let id = peer.send(type, payload)
-        pending[id] = PendingReply(peer: ObjectIdentifier(peer), done: done)
+        pending[id] = PendingReply(peer: ObjectIdentifier(peer), answers: type.answers, done: done)
         queue.asyncAfter(deadline: .now() + timeout) { [weak self] in self?.pending.removeValue(forKey: id)?.done(nil) }
     }
 
-    private func resolve(_ message: IncomingMessage) {
-        guard let id = message.re else { return }
-        pending.removeValue(forKey: id)?.done(message)
+    /// Only the phone that was asked can answer, and only with something that answers the question.
+    private func resolve(_ message: IncomingMessage, from peer: PeerConnection) {
+        guard let id = message.re, let type = message.type, let reply = pending[id], reply.peer == ObjectIdentifier(peer),
+              type == .error || reply.answers.contains(type) else { return }
+        pending[id] = nil
+        reply.done(message)
     }
 
     func session(_ fp: Fingerprint) -> PeerConnection? {
@@ -595,9 +619,20 @@ public final class HostServer: @unchecked Sendable {
 
     public func setClipboardPaused(_ paused: Bool) { queue.async { self.clipboardPaused = paused } }
 
-    /// Sends to every connected phone.
-    public func pushClipboard(_ push: ClipboardPush) {
-        queue.async { [self] in peers.values.filter { $0.phase == .session }.forEach { $0.send(.clipboardPush, push) } }
+    /// Sends to every connected phone. Calls back with whether any of them has it now, once all have answered.
+    public func pushClipboard(_ push: ClipboardPush, completion: (@Sendable (Bool) -> Void)? = nil) {
+        queue.async { [self] in
+            let phones = peers.values.filter { $0.phase == .session }.compactMap(\.fingerprint)
+            var left = phones.count, arrived = false
+            if phones.isEmpty { completion?(false) }
+            for fp in phones {
+                request(fp, .clipboardPush, push, timeout: 5) { reply in
+                    if (try? reply?.payload(ClipboardResult.self).status) == "done" { arrived = true }
+                    left -= 1
+                    if left == 0 { completion?(arrived) }
+                }
+            }
+        }
     }
 
     /// Sends one copy on request. Calls back with `done` or `paused` from the phone, or nil without an answer.
@@ -787,7 +822,8 @@ public final class HostServer: @unchecked Sendable {
         queue.async { [self] in
             request(fp, .notificationAction, NotificationAction(key: key, action: action, text: text), timeout: 10) { reply in
                 let status = try? reply?.payload(NotificationResult.self).status
-                completion(status.flatMap(ActionOutcome.init(rawValue:)) ?? (reply == nil ? .noAnswer : .failed))
+                let refused = (try? reply?.payload(ErrorPayload.self))?.code == ErrorCode.notAllowed
+                completion(status.flatMap(ActionOutcome.init(rawValue:)) ?? (reply == nil ? .noAnswer : refused ? .notAllowed : .failed))
             }
         }
     }
@@ -803,9 +839,37 @@ public final class HostServer: @unchecked Sendable {
     }
 }
 
+extension MessageType {
+    /// What the phone may answer to this, besides `error`.
+    fileprivate var answers: Set<MessageType> {
+        switch self {
+        case .echo: [.echoReply]
+        case .clipboardPush: [.clipboardResult]
+        case .shareText: [.shareAck]
+        case .ringStart, .ringStop: [.ringState]
+        case .soundSet: [.soundState]
+        case .wallpaperGet: [.wallpaperData]
+        case .fileOffer: [.fileAccept, .fileReject]
+        case .fileComplete: [.fileResult]
+        case .photosList: [.photosListResult]
+        case .photosImage: [.photosImageData]
+        case .videoStart: [.videoState]
+        case .appsList: [.appsListResult]
+        case .notificationAction: [.notificationResult]
+        case .iconGet: [.iconData]
+        default: []
+        }
+    }
+}
+
 enum LocalAddresses {
     /// Private-network IPv4 addresses on hardware interfaces, Wi-Fi and Ethernet first.
-    static func ipv4() -> [String] {
+    static func ipv4() -> [String] { Array(all().filter(isPrivate).prefix(3)) }
+
+    /// Connected, but only where the Mac may be reachable from the whole internet.
+    static var hasOnlyPublic: Bool { let found = all(); return !found.isEmpty && !found.contains(where: isPrivate) }
+
+    private static func all() -> [String] {
         var head: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&head) == 0 else { return [] }
         defer { freeifaddrs(head) }
@@ -821,6 +885,26 @@ enum LocalAddresses {
             let ip = String(cString: host)
             if !ip.hasPrefix("169.254.") { found.append((name, ip)) }
         }
-        return found.sorted { $0.0.localizedStandardCompare($1.0) == .orderedAscending }.prefix(3).map(\.1)
+        return found.sorted { $0.0.localizedStandardCompare($1.0) == .orderedAscending }.map(\.1)
+    }
+
+    static func isPrivate(_ host: String) -> Bool { IPv4Address(host).map { isPrivate([UInt8]($0.rawValue)) } ?? false }
+
+    private static func isPrivate(_ ip: [UInt8]) -> Bool {
+        ip[0] == 10 || ip[0] == 172 && (16...31).contains(ip[1]) || ip[0] == 192 && ip[1] == 168 || ip[0] == 169 && ip[1] == 254
+    }
+
+    /// Whether a connection comes from a private network, or from this Mac itself.
+    static func isNearby(_ endpoint: NWEndpoint) -> Bool {
+        guard case .hostPort(let host, _) = endpoint else { return false }
+        func nearby(_ ip: IPv4Address) -> Bool { ip.rawValue.first == 127 || isPrivate([UInt8](ip.rawValue)) }
+        switch host {
+        case .ipv4(let ip): return nearby(ip)
+        case .ipv6(let ip):
+            if let old = ip.asIPv4 { return nearby(old) }
+            let raw = [UInt8](ip.rawValue)
+            return ip.isLoopback || raw[0] == 0xfe && raw[1] & 0xc0 == 0x80 || raw[0] & 0xfe == 0xfc
+        default: return false
+        }
     }
 }

@@ -116,6 +116,7 @@ final class WebcamOutput: @unchecked Sendable {
     private var isOn = false
     private var tried = Date.distantPast
     private var asked = Date.distantPast
+    private let gate = FrameGate()
 
     init(app: String) { feed = PhoneWebcamFeed(app: app) }
 
@@ -130,12 +131,18 @@ final class WebcamOutput: @unchecked Sendable {
     }
 
     func show(_ frame: VideoFrame) {
+        guard gate.enter(keyframe: frame.keyframe) else { return queue.async { if self.isOn { self.askForKeyframe() } } }
         queue.async { [self] in
+            defer { gate.leave() }
             guard isOn, connect() else { return }
             if let sample = reader.sample(frame), let picture = composer.compose(sample, turns: frame.turns) { return feed.send(picture) }
             reader.reset()
-            if Date().timeIntervalSince(asked) > 1 { asked = Date(); onLost?() }
+            askForKeyframe()
         }
+    }
+
+    private func askForKeyframe() {
+        if Date().timeIntervalSince(asked) > 1 { asked = Date(); onLost?() }
     }
 
     /// The camera can be turned on in the middle, so keep looking, but not for every picture.

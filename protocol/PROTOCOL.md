@@ -9,11 +9,13 @@ The Mac listens. The phone connects. Everything runs over one mutually authentic
 - Bonjour type `_nearlane._tcp`, instance `Nearlane-<tag>`, TXT `v=1` and `id=<tag>`.
 - `<tag>` is the first 8 bytes of the Mac's key fingerprint in hex. The Mac's name is not advertised.
 - Discovery only supplies addresses. It never decides trust.
-- The phone tries the discovered address first, then the last addresses that worked.
+- The phone tries the last address that worked first, then the discovered one and the others. A new attempt starts every 0.4 seconds until one completes the handshake with the pinned key, so an address that leads nowhere doesn't hold up the rest.
+- Anyone can announce anything. The phone keeps at most 8 announced addresses, forgets one when its announcement ends, and lets announcements cut a wait short at most 3 times in 10 minutes.
+- Only private and link-local IPv4 addresses are advertised, put in the QR code or tried. The Mac closes connections from anywhere else.
 
 ## TLS
 
-- TLS 1.3 only, ALPN `nearlane/1`, no tickets or resumption.
+- TLS 1.3 only, ALPN `nearlane/1`, no tickets or resumption. Both sides close a connection that didn't agree on that ALPN.
 - Both sides present a self-signed P-256 certificate. Names, dates and issuers are ignored.
 - A device's fingerprint is SHA-256 of its DER SubjectPublicKeyInfo.
 - The phone aborts the handshake unless the Mac's fingerprint matches the pin (or the QR code, while pairing).
@@ -29,13 +31,15 @@ The Mac listens. The phone connects. Everything runs over one mutually authentic
 
 A bad length or unknown kind closes the connection.
 
+Anyone on the network can connect, so before a session the Mac accepts only frames up to 64 KiB, and at most 8 of them.
+
 ## Envelope
 
 ```json
 {"v": 1, "id": "unique id", "type": "echo", "re": "id being answered", "payload": {}}
 ```
 
-`re` is present only on replies. Receivers ignore unknown fields and answer unknown types with `error` / `unsupported_type`. Timestamps are Unix milliseconds. Binary values are base64url without padding.
+`re` is present only on replies. Receivers ignore unknown fields and answer unknown types with `error` / `unsupported_type`. After `hello.ack`, `v` is the version agreed there, and anything else closes the connection. A reply counts only if it comes from the device that was asked and has a type that answers the question. Timestamps are Unix milliseconds. Binary values are base64url without padding.
 
 ## Versioning
 
@@ -71,11 +75,11 @@ The phone's `hello` carries `minVersion` and `maxVersion`. The Mac picks the hig
 | `apps.mute` | Mac → phone | implemented | `packageNames`, `muted` |
 | `icon.get` | Mac → phone | implemented | `hash` |
 | `icon.data` | phone → Mac | implemented | `hash`, `png` |
-| `clipboard.push` | both | implemented | `text`, `origin`, `hash` |
+| `clipboard.push` | both | implemented | `text`, `origin`, `hash`, `asked` |
 | `clipboard.result` | both | implemented | `status` |
 | `share.text` | both | implemented | `text` |
 | `share.ack` | both | implemented | empty |
-| `device.status` | phone → Mac | implemented | `batteryPercent`, `idle` (the screen is off), `charging`, `pluggedIn`, `model`, `osVersion`, `network`, `signalDbm`, `storageFreeBytes`, `storageTotalBytes`, `bluetooth`, `mobile`, `carrier`, `mobileBars` |
+| `device.status` | phone → Mac | implemented | `batteryPercent`, `idle` (the screen is off), `charging`, `pluggedIn`, `model`, `osVersion`, `network`, `signalDbm`, `storageFreeBytes`, `storageTotalBytes`, `bluetooth`, `mobile`, `carrier`, `mobileBars`, `blocked` |
 | `sound.state` | phone → Mac | implemented | `mode`, `doNotDisturb`, `canChange` |
 | `sound.set` | Mac → phone | implemented | `mode`, `doNotDisturb` |
 | `ring.start` | Mac → phone | implemented | empty |
@@ -84,8 +88,8 @@ The phone's `hello` carries `minVersion` and `maxVersion`. The Mac picks the hig
 | `wallpaper.state` | both | implemented | `hash`, `colors` |
 | `wallpaper.get` | both | implemented | `hash` |
 | `wallpaper.data` | both | implemented | `hash`, `jpeg` |
-| `file.offer` | both | implemented | `transferId`, `name`, `size`, `mimeType` |
-| `file.accept` | both | implemented | `transferId` |
+| `file.offer` | both | implemented | `transferId`, `name`, `size`, `mimeType`, `resume` |
+| `file.accept` | both | implemented | `transferId`, `offset`, `sha256` |
 | `file.reject` | both | implemented | `transferId`, `reason` |
 | `file.complete` | both | implemented | `transferId`, `sha256` |
 | `file.result` | both | implemented | `transferId`, `status` |
@@ -104,7 +108,7 @@ The phone's `hello` carries `minVersion` and `maxVersion`. The Mac picks the hig
 | `video.keyframe` | Mac → phone | implemented | empty |
 | `video.ack` | Mac → phone | implemented | `frame` |
 
-Error codes: `not_paired`, `incompatible_version`, `pairing_unavailable`, `bad_proof`, `unexpected_message`, `unsupported_type`.
+Error codes: `not_paired`, `incompatible_version`, `pairing_unavailable`, `bad_proof`, `unexpected_message`, `unsupported_type`, `bad_request`, `not_allowed` (switched off on the phone), `busy`.
 
 ## Session
 
@@ -154,17 +158,17 @@ The side that unpairs deletes its pin first, then tells the other.
 - **Repeats:** a posted key the Mac already knows is an update. The Mac ignores one it has already seen with the same text. It adds anything older than 2 minutes to its history without alerting.
 - **`silent`:** the phone would not make a sound for it. The Mac doesn't either.
 - **`icon`:** SHA-256 of the app's PNG icon. The Mac asks for icons it doesn't have with `icon.get` and checks the hash of what comes back. An unknown hash gets an empty `png`.
-- **Actions:** `id` is opaque and only valid for the latest version of that notification. An action with `reply` true takes `text`. The phone answers `notification.result` with `done`, `gone` (notification or action no longer there) or `failed`.
+- **Actions:** `id` is opaque and only valid for the latest version of that notification. An action with `reply` true takes `text`. The phone answers `notification.result` with `done`, `gone` (notification or action no longer there) or `failed`, or with `error` / `not_allowed`.
 - **Muting:** the phone owns the list and never sends a muted app's notifications. `notification.mute` asks it to change the list. The phone answers with a new `notification.state`.
 - **Choosing apps:** the Mac sends `apps.list` when someone opens the app list, and the phone answers with the apps that have a home screen icon plus any it has muted. `icon` works as above and may be missing. `apps.mute` changes several apps at once and is answered like `notification.mute`. New apps start unmuted.
 
 ## Clipboard
 
 - `origin` is the fingerprint of the device where the text was copied. `hash` is the SHA-256 of its UTF-8 bytes.
-- Each side remembers the hash it last sent or applied. It never sends that one again automatically, and never applies it twice. It ignores its own `origin` and any hash that doesn't match. That is what stops loops: applying a clip changes the clipboard, but the change has a known hash.
+- Each side remembers the hash it last applied, or sent and got `done` for. It never sends that one again automatically, and never applies it twice. It ignores its own `origin` and any hash that doesn't match. That is what stops loops: applying a clip changes the clipboard, but the change has a known hash.
 - The Mac never passes one phone's clip to another.
-- Text over 128 KiB is not sent.
-- `clipboard.result` is `done`, or `paused` when the receiver has paused syncing.
+- `asked` is true when someone chose to send this text. The receiver then applies it even if it is the same as last time.
+- `clipboard.result` is `done`, `paused` when the receiver has paused syncing, or `refused`. Refused are text over 128 KiB, an `origin` that isn't the sender's own, and more than 20 clips in 10 seconds.
 
 ## Links and text
 
@@ -175,6 +179,8 @@ The side that unpairs deletes its pin first, then tells the other.
 Sent on connect and whenever something changes. `signalDbm` is Wi-Fi strength, left out when unknown. `pluggedIn` without `charging` means the phone is holding its charge. Storage is rounded to 100 MB so it doesn't cause constant updates.
 
 `bluetooth` is whether it is switched on. `mobile` is `on`, `airplane` (switched off by airplane mode) or `none` (no SIM or no mobile hardware). `carrier` is the network's name and `mobileBars` its strength from 0 to 4. Each is left out when unknown, and phones running older versions send none of them.
+
+`blocked` lists what someone has switched off for the Mac under "What your Mac may do": `notification_actions`, `files`, `photos`, `photo_originals`, `text`, `ring` or `sound`. The Mac uses it only to explain. The phone itself refuses: `error` / `not_allowed` in answer to a request, `file.reject` / `not_allowed` for a file, and `file.cancel` / `not_allowed` for `photos.get`.
 
 ## Sound
 
@@ -196,7 +202,7 @@ Either side can send. The sender goes one file at a time, and the file crosses t
 
 ```
 sender                                              receiver
-  | file.offer {transferId, name, size, mimeType} ---> |  makes a temporary file
+  | file.offer {transferId, name, size, ...} --------> |  makes a temporary file
   | <------------------- file.accept or file.reject    |
   | binary chunks -----------------------------------> |
   | file.complete {transferId, sha256} --------------> |  checks size and SHA-256, then names the file
@@ -206,16 +212,19 @@ sender                                              receiver
 - **Chunk body:** 16 bytes of `transferId` (a UUID), 8 bytes of offset, unsigned big-endian, then up to 256 KiB of data. Chunks arrive in order. A receiver ignores chunks for a transfer it is not receiving, because some are still on their way after a cancel. A wrong offset, or more data than was offered, ends the transfer.
 - **`file.result`** is `saved`, `checksum_mismatch` or `save_failed`. The sender shows a file as sent only after `saved`.
 - **`file.cancel`** works from either side at any time. The receiver deletes what it has.
-- **Reasons** in `file.reject` and `file.cancel`: `cancelled`, `no_space`, `save_failed`, `unreadable`, `gone`, `bad_request`.
-- **Retry** starts again from the beginning with the same `transferId`. The sender just offers again. A receiver asks for that with `file.retry`, and gets `file.cancel` / `gone` if the sender no longer has the file.
-- **Dropped connection:** both sides mark the transfer failed. Nothing resumes by itself.
+- **Reasons** in `file.reject` and `file.cancel`: `cancelled`, `no_space`, `save_failed`, `unreadable`, `gone`, `bad_request`, `too_large` (over 1 TiB), `busy`, `stalled`, `not_allowed`.
+- **Limits:** a receiver takes at most 3 files at a time from one device and answers `busy` to more. Space promised to one file doesn't count as free for the next. It cancels with `stalled` after 60 seconds without data.
+- **Retry** uses the same `transferId`. The sender just offers again. A receiver that cancelled answers `cancelled` until someone there asks for the file again. A receiver asks for that with `file.retry`, and gets `file.cancel` / `gone` if the sender no longer has the file.
+- **Dropped connection:** the receiver keeps what it has for 30 minutes, in memory of this run only. When the devices reconnect, the sender offers the same `transferId` again by itself.
+- **Going on from the middle:** an offer with `resume` true may be accepted with `offset`, how many bytes the receiver has, and `sha256`, their checksum. If the sender's file still begins with exactly that, chunks go on from `offset`. If not, they start at 0 and the receiver begins again. The checksum in `file.complete` always covers the whole file.
 - **Names** are only suggestions. The receiver strips paths and control characters and never overwrites an existing file.
 
 ## Photos
 
 - `photos.list.result` has the newest photos first. `access` is `all`, `limited` (the person chose some photos) or `none`.
 - `photos.image` asks for a JPEG no larger than `maxPixels` on its longest side: small for the grid, larger for a preview. The phone limits it to 700 KiB so it fits in a frame. `jpeg` is empty when the photo is gone or can't be read.
-- `photos.get` asks for the original. The phone answers with a `file.offer` using the given `transferId`, or `file.cancel` / `gone`.
+- `photos.get` asks for the original. The phone answers with a `file.offer` using the given `transferId`, or `file.cancel` / `gone`. The Mac asks for two at a time, and the wait for each offer starts again whenever data arrives, so a long queue doesn't time out.
+- The phone makes the newest requested picture first. It keeps at most 64 requests for pictures waiting, and answers one more with an empty `jpeg`.
 - The phone sends `photos.changed` when its photos or access change, and the Mac lists them again.
 
 ## Camera and screen

@@ -33,6 +33,8 @@ scripts/notarise-mac.sh
 
 Then move `macos/build/Nearlane.app` to the Applications folder, because macOS adds a camera only from there. Open it, and turn on "Use the phone's camera in other apps" in Settings, General. macOS asks for the camera permission and for your approval in System Settings, Login Items & Extensions.
 
+The app runs only on Macs with the same kind of processor, Apple or Intel, as the one that built it. Say which when you share it.
+
 The first signed build may ask for the Keychain once, because macOS sees it as a different app from the unsigned one.
 
 The dev app has its own bundle ID, `app.nearlane.mac.dev`, so it needs its own App ID and profile to have the webcam.

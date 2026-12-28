@@ -6,7 +6,7 @@ Please report it privately: open the [Security tab](https://github.com/nijgurura
 
 Say what an attacker could do, how to repeat it, and which version you used. One person maintains this project in their spare time, so there is no promised response time.
 
-Only the latest version gets fixes.
+Only the latest version gets fixes. Nearlane doesn't check for updates itself, so watch this repository's releases to hear about them.
 
 ## How Nearlane protects you
 

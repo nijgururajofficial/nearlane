@@ -43,12 +43,13 @@ class FileOnDisk(val file: File, override val mimeType: String = "application/oc
 class FolderStore(val folder: File) : FileStore {
     @Volatile var full = false
     @Volatile var delayMs = 0L
-    override fun create(name: String, size: Long, mimeType: String): FileSink {
+    override fun create(name: String, size: Long, mimeType: String, reserved: Long): FileSink {
         if (full) throw NoSpaceException()
         val part = File.createTempFile("part", null, folder)
         val out = part.outputStream()
         return object : FileSink {
             override fun write(bytes: ByteArray, offset: Int, length: Int) { if (delayMs > 0) Thread.sleep(delayMs); out.write(bytes, offset, length) }
+            override fun restart() { out.channel.truncate(0) }
             override fun commit(): FileSink.Saved {
                 out.close()
                 val target = generateSequence(1) { it + 1 }.map { File(folder, if (it == 1) name else "$it-$name") }.first { !it.exists() }
@@ -61,11 +62,13 @@ class FolderStore(val folder: File) : FileStore {
 }
 
 class TestPhotos : PhotoLibrary {
+    /** Makes every original take a while. */
+    @Volatile var slow = false
     val originals = mutableMapOf("7" to ByteArray(3_000_000) { (it * 7).toByte() }, "8" to ByteArray(10) { 1 })
     override fun list(offset: Int, limit: Int) = PhotosListResult("all", originals.keys.sortedDescending().drop(offset).take(limit)
         .map { PhotoInfo(it, "IMG_$it.jpg", 1, 10, 10, originals.getValue(it).size.toLong(), "image/jpeg") })
     override fun image(id: String, maxPixels: Int) = originals[id]?.let { ByteArray(maxPixels) }
-    override fun original(id: String) = originals[id]?.let { BytesSource("IMG_$id.jpg", it) }
+    override fun original(id: String) = originals[id]?.let { BytesSource("IMG_$id.jpg", it, slow) }
 }
 
 /** The real Mac host (built from macos/) and the real Android connection code, without Android. */
@@ -83,9 +86,9 @@ abstract class WithMacHost {
         dir.deleteRecursively()
     }
 
-    protected inner class MacHost(version: Int = Protocol.VERSION) {
+    protected inner class MacHost(version: Int = Protocol.VERSION, times: String? = null) {
         private val process = ProcessBuilder(System.getProperty("testHost"), File(dir, "mac").path)
-            .apply { environment()["NEARLANE_TEST_VERSION"] = "$version" }
+            .apply { environment()["NEARLANE_TEST_VERSION"] = "$version"; times?.let { environment()["NEARLANE_TEST_TIMEOUTS"] = it } }
             .redirectError(ProcessBuilder.Redirect.INHERIT).start()
         private val lines = LinkedBlockingQueue<String>()
         init {
@@ -120,11 +123,12 @@ abstract class WithMacHost {
         override fun write(text: String) { this.text = text }
     }
 
-    protected inner class Phone(val storage: MemoryStorage = MemoryStorage(), id: DeviceIdentity = identity, source: NotificationSource? = null, versions: IntRange = 1..1) {
+    protected inner class Phone(val storage: MemoryStorage = MemoryStorage(), id: DeviceIdentity = identity, source: NotificationSource? = null, versions: IntRange = 1..1, times: FileTimeouts = FileTimeouts(), extra: List<SessionFeature> = emptyList()) {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default).also { scopes += it }
         val relay = NotificationRelay(MemoryStorage(), Apps).also { it.source = source; it.reset(emptyList()) }
         val did = LinkedBlockingQueue<String>()
-        val tools = ToolRelay(id.fingerprint.value, MemoryStorage()).also {
+        val permits = Permits(MemoryStorage())
+        val tools = ToolRelay(id.fingerprint.value, MemoryStorage(), permits).also {
             it.actions = object : PhoneActions {
                 override fun setClipboard(text: String) { did.put("clip $text") }
                 override fun showReceived(text: String) { did.put("show $text") }
@@ -141,7 +145,7 @@ abstract class WithMacHost {
         val log = EventLog(null)
         fun awaitWaiting(why: Why) = await("$why") { it.link == Link.Waiting(why) }
         val store = FolderStore(File(dir, "phone-${UUID.randomUUID()}").also { it.mkdirs() })
-        val files = FileRelay(store)
+        val files = FileRelay(store, times)
         val library = TestPhotos()
         val photos = PhotoRelay(files, library)
         fun awaitTransfer(what: String, test: (Transfer) -> Boolean): Transfer = runBlocking {
@@ -149,8 +153,8 @@ abstract class WithMacHost {
             catch (e: Exception) { throw AssertionError("$what: ${files.transfers.value}", e) }
         }
         fun next(): String = did.poll(5, TimeUnit.SECONDS) ?: error("The phone was not asked to do anything")
-        val link = LinkManager(scope, id, storage, "Test Phone", "test", features = listOf(relay, tools, wallpaper, files, photos, video), backoffMs = listOf(100, 200, 300, 300),
-            network = network, log = log, versions = versions)
+        val link = LinkManager(scope, id, storage, "Test Phone", "test", features = listOf(relay, tools, wallpaper, files, photos, video) + extra, backoffMs = listOf(100, 200, 300, 300),
+            network = network, log = log, versions = versions, permits = permits)
         val job: Job = scope.launch { link.run() }
         fun kill() = scope.cancel()
         fun await(what: String, test: (LinkState) -> Boolean): LinkState = runBlocking {

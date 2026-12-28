@@ -37,6 +37,7 @@ class VideoTest {
     private fun watch() {
         scope.launch {
             relay.session(object : Outbox {
+                override val peer = Fingerprint("test")
                 override suspend fun invoke(message: Envelope) {}
                 override suspend fun chunk(body: ByteArray, length: Int, kind: Int) { assertEquals(Framing.VIDEO, kind); sent.put(body.copyOf(length)) }
             })

@@ -15,18 +15,23 @@ import kotlinx.coroutines.channels.Channel as Queue
 class ClipboardGate(private val origin: String) {
     private var last: String? = null
 
-    /** The message for text copied here, or null when it should not be sent. [again] allows repeating the last one. */
-    @Synchronized fun outgoing(text: String, again: Boolean = false): ClipboardPush? {
+    /**
+     * The message for text copied here, or null when the other side has it already or it should not be sent. [asked]
+     * allows repeating the last one. Call [delivered] once it has arrived. Until then the same text can be sent again.
+     */
+    @Synchronized fun outgoing(text: String, asked: Boolean = false): ClipboardPush? {
         if (!fits(text)) return null
         val hash = hash(text)
-        if (hash == last && !again) return null
-        last = hash
-        return ClipboardPush(text, origin, hash)
+        if (hash == last && !asked) return null
+        return ClipboardPush(text, origin, hash, if (asked) true else null)
     }
 
-    /** The text to put on this clipboard, or null when it is our own, already here, or damaged. */
+    /** The other side has this now. */
+    @Synchronized fun delivered(push: ClipboardPush) { last = push.hash }
+
+    /** The text to put on this clipboard, or null when it is our own, already here, too long or damaged. */
     @Synchronized fun incoming(push: ClipboardPush): String? {
-        if (push.origin == origin || push.hash == last || push.text.isEmpty() || hash(push.text) != push.hash) return null
+        if (push.origin == origin || push.hash == last && push.asked != true || !fits(push.text) || hash(push.text) != push.hash) return null
         last = push.hash
         return push.text
     }
@@ -60,15 +65,28 @@ interface PhoneActions {
     suspend fun setSound(mode: String?, doNotDisturb: Boolean?): SoundState
 }
 
-enum class SendResult { SENT, PAUSED, NOT_CONNECTED, UNSUITABLE, UNCHANGED }
+/** Allows [count] things in any [perMs]. */
+internal class RateLimit(private val count: Int, private val perMs: Long) {
+    private val times = ArrayDeque<Long>()
+    @Synchronized fun allow(now: Long = System.nanoTime() / 1_000_000): Boolean {
+        while (times.isNotEmpty() && now - times.first() >= perMs) times.removeFirst()
+        if (times.size >= count) return false
+        times.addLast(now)
+        return true
+    }
+}
+
+enum class SendResult { SENT, PAUSED, NOT_CONNECTED, UNSUITABLE, UNCHANGED, REFUSED }
 
 /** Clipboard, shared text, device status and ringing. Nothing is queued while disconnected. */
-class ToolRelay(origin: String, private val storage: TextStorage) : SessionFeature {
+class ToolRelay(origin: String, private val storage: TextStorage, private val permits: Permits? = null) : SessionFeature {
     @Volatile var actions: PhoneActions? = null
 
     private val gate = ClipboardGate(origin)
     private val replies = ConcurrentHashMap<String, CompletableDeferred<Envelope?>>()
     private var outbox: Queue<Envelope>? = null
+    @Volatile private var peer: Fingerprint? = null
+    private val pushes = RateLimit(20, 10_000)
     private var status: DeviceStatus? = null
     private var sound: SoundState? = null
     private val _paused = MutableStateFlow(storage.read() == "paused")
@@ -88,8 +106,11 @@ class ToolRelay(origin: String, private val storage: TextStorage) : SessionFeatu
         val reply = request(Envelope.of(MessageType.CLIPBOARD_PUSH, push))
         return when {
             reply?.knownType != MessageType.CLIPBOARD_RESULT -> SendResult.NOT_CONNECTED
-            reply.body<ClipboardResult>().status == "paused" -> SendResult.PAUSED
-            else -> SendResult.SENT
+            else -> when (reply.body<ClipboardResult>().status) {
+                "done" -> { gate.delivered(push); SendResult.SENT }
+                "paused" -> SendResult.PAUSED
+                else -> SendResult.REFUSED
+            }
         }
     }
 
@@ -103,10 +124,14 @@ class ToolRelay(origin: String, private val storage: TextStorage) : SessionFeatu
     fun noteCopied(text: String) = gate.note(text)
 
     @Synchronized fun setStatus(new: DeviceStatus) {
-        if (new == status) return
-        status = new
-        outbox?.trySend(Envelope.of(MessageType.DEVICE_STATUS, new))
+        val full = new.copy(blocked = permits?.blocked?.value?.map { it.wire })
+        if (full == status) return
+        status = full
+        outbox?.trySend(Envelope.of(MessageType.DEVICE_STATUS, full))
     }
+
+    /** Tells the Mac, so it can say why something doesn't work. */
+    @Synchronized fun permitsChanged() { status?.let(::setStatus) }
 
     @Synchronized fun setSound(new: SoundState) {
         if (new == sound) return
@@ -133,6 +158,7 @@ class ToolRelay(origin: String, private val storage: TextStorage) : SessionFeatu
 
     override suspend fun session(send: Outbox) {
         val queue = Queue<Envelope>(Queue.UNLIMITED)
+        peer = send.peer
         synchronized(this) {
             outbox = queue
             status?.let { queue.trySend(Envelope.of(MessageType.DEVICE_STATUS, it)) }
@@ -147,12 +173,18 @@ class ToolRelay(origin: String, private val storage: TextStorage) : SessionFeatu
     override suspend fun handle(message: Envelope): Envelope? = when (message.knownType) {
         MessageType.CLIPBOARD_PUSH -> {
             val push = message.body<ClipboardPush>()
-            if (!_paused.value) gate.incoming(push)?.let { actions?.setClipboard(it) }
-            Envelope.of(MessageType.CLIPBOARD_RESULT, ClipboardResult(if (_paused.value) "paused" else "done"), message.id)
+            // Macs only pass on what was copied on them, so the origin has to be the key they connected with.
+            val status = when {
+                !ClipboardGate.fits(push.text) || push.origin != peer?.value || !pushes.allow() -> "refused"
+                _paused.value -> "paused"
+                else -> { gate.incoming(push)?.let { actions?.setClipboard(it) }; "done" }
+            }
+            Envelope.of(MessageType.CLIPBOARD_RESULT, ClipboardResult(status), message.id)
         }
         MessageType.SHARE_TEXT -> {
-            actions?.showReceived(message.body<ShareText>().text)
-            Envelope.of(MessageType.SHARE_ACK, Empty(), message.id)
+            val text = message.body<ShareText>().text
+            if (!ClipboardGate.fits(text)) Envelope.of(MessageType.ERROR, ErrorPayload(ErrorCode.BAD_REQUEST, "That text is too long."), message.id)
+            else { actions?.showReceived(text); Envelope.of(MessageType.SHARE_ACK, Empty(), message.id) }
         }
         MessageType.RING_START, MessageType.RING_STOP ->
             Envelope.of(MessageType.RING_STATE, RingState(actions?.ring(message.knownType == MessageType.RING_START) == true), message.id)

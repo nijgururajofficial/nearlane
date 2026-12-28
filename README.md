@@ -1,8 +1,12 @@
 # Nearlane
 
-Connects your Android phone to your Mac over your own Wi-Fi. No account, no cloud, no tracking.
+An Android to Mac companion app, like Phone Link for the Mac. It connects your phone to your Mac over your own Wi-Fi. No account, no cloud, no tracking.
+
+[![Tests](https://github.com/nijgururajofficial/nearlane/actions/workflows/ci.yml/badge.svg)](https://github.com/nijgururajofficial/nearlane/actions/workflows/ci.yml) [![MIT license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 ![Nearlane on a Mac: the phone's battery, storage and tools in one window, and its screen in another](docs/images/nearlane.png)
+
+The picture shows the Android emulator, not a real phone.
 
 ## What it does
 
@@ -17,7 +21,11 @@ Connects your Android phone to your Mac over your own Wi-Fi. No account, no clou
 
 ## Install
 
-You need a Mac with macOS 15.6 or later and a phone with Android 10 or later, both on the same Wi-Fi.
+You need:
+
+- **A Mac with macOS 15.6 or later.** You build the app on it, and Apple's tools for that (with the macOS 26 SDK) need 15.6. The app itself is made for macOS 14 and later.
+- **A phone with Android 10 or later.**
+- **Both on the same Wi-Fi.** It works over IPv4 on a private network, not across the internet or through Tailscale. A phone pairs with one Mac.
 
 ### 1. On the Mac
 
@@ -45,20 +53,31 @@ Build it, put it in Applications and open it:
 scripts/install-mac.sh
 ```
 
+This gets the newest code, which can be ahead of the released phone app. If the two don't match, both apps say so and name the one to update, or a new feature does nothing. Build both from the same code to avoid that.
+
 macOS asks whether Nearlane may use your local network. Allow it, because that is how the two devices find each other.
 
 ### 2. On the phone
 
-1. On the phone, open the [latest release](https://github.com/nijgururajofficial/nearlane/releases/latest) and download `Nearlane.apk`.
-2. Open the file. Android asks once whether your browser may install apps. Allow it, install Nearlane, then turn that permission off again.
+**There is no released phone app yet.** For now, [build the Android app](#build-the-android-app) and go on with step 3. Once there is a release:
 
-If there is no release yet, [build the Android app](#build-the-android-app) instead.
+1. On the phone, open [Releases](https://github.com/nijgururajofficial/nearlane/releases) and download `Nearlane.apk`.
+2. Open the file. Android asks once whether your browser may install apps. Allow it, install Nearlane, then turn that permission off again.
+3. Google Play Protect may say it doesn't know the app, because it isn't from the Play Store, and offer to scan it. Let it scan. If it warns that the app is harmful, don't install it, and [tell us](https://github.com/nijgururajofficial/nearlane/issues/new/choose).
 
 ### 3. Pair them
 
 1. On the Mac, click **Pair a Phone**.
 2. In Nearlane on the phone, tap **Scan Pairing Code** and scan it.
 3. Check that both show the same six digits, then confirm on both.
+
+### 4. Allow notifications
+
+Nearlane shows which switch to turn on. Android 13 and later may show it in grey, or say **Restricted setting**, because the app came from a file. Then:
+
+1. Open the phone's **App info** for Nearlane.
+2. Tap the three dots at the top right, then **Allow restricted settings**.
+3. Go back to Nearlane and turn the switch on.
 
 You can skip any permission Nearlane asks for, and everything that doesn't need it still works. [Permissions](docs/permissions.md) explains each one.
 
@@ -80,6 +99,7 @@ Android warns that such an app can see and control the whole screen. Turn this o
 
 - Get Nearlane only from this repository.
 - Pair only your own devices, and compare the six digits every time.
+- A paired Mac can reply to notifications, save files, see recent photos and more. Switch off what you don't want in Settings on the phone, under **What your Mac may do**.
 - If you lose a device, unpair it on the other one.
 - To check that a downloaded APK was built from this code, use the [GitHub command line tool](https://cli.github.com):
 
@@ -90,6 +110,8 @@ gh attestation verify Nearlane.apk --repo nijgururajofficial/nearlane
 How it works underneath: the devices talk directly to each other over TLS 1.3, each accepts only the key it was paired with, and there are no servers. [Privacy](site/privacy.html) lists everything that is sent and kept. Found a security problem? [Report it privately](SECURITY.md).
 
 ## Update
+
+Nearlane doesn't look for updates, because it connects to nothing but your own devices. To hear about them, choose **Watch > Custom > Releases** at the top of this page. Update both devices together.
 
 On the Mac, in the `nearlane` folder:
 
@@ -113,7 +135,8 @@ To remove what is left on the Mac, delete `~/Library/Logs/Nearlane`, and delete 
 |---|---|
 | The Mac app doesn't build | Install the updates for macOS and "Command Line Tools" in System Settings, General, Software Update, then try again |
 | They don't connect | Use the same Wi-Fi, not a guest network. Turn off a VPN on the phone. On the Mac, check System Settings, Privacy & Security, Local Network |
-| Android says "Restricted setting" | Open the phone's App Info for Nearlane, tap the three dots, then **Allow restricted settings** |
+| Android says "Restricted setting" | See [Allow notifications](#4-allow-notifications) |
+| A feature does nothing on one side | Update both devices. Then check **What your Mac may do** in Settings on the phone |
 | The phone keeps disconnecting | Open Nearlane on the phone and follow the steps under **Runs in the background** |
 | Clicks in the mirrored screen do nothing | Turn on **Allow Control** on the phone |
 | An app is black in the mirrored screen | That app forbids screenshots. Nearlane can't change that |
@@ -140,7 +163,9 @@ An app you build yourself has a different key from the released one. To switch b
 
 - A signed Mac app you can just download, and the phone's camera as a webcam in apps like Zoom. Both wait on an Apple certificate: see [Signing](docs/signing.md).
 - Sound with the camera or the mirrored screen, and pinching with two fingers.
-- macOS 14 and 15.0 to 15.5. The app is made to run there, but Apple's tools for building it need a newer macOS.
+- macOS 14 and 15.0 to 15.5, until there is a Mac app to download.
+- IPv6, Tailscale, and one phone with several Macs.
+- Going on with a half-sent file after either app was closed. After a dropped connection it does.
 - Tests on many phones. The battery steps for Xiaomi, OnePlus, Oppo and Vivo come from published guides.
 
 ## For developers

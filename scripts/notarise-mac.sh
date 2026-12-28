@@ -5,6 +5,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 app=macos/build/Nearlane.app
 codesign --verify --deep --strict "$app"
+# Apple refuses anything else, but only says so after the upload.
+signature="$(codesign -dvv "$app" 2>&1)"
+[[ "$signature" == *"Authority=Developer ID Application"* && "$signature" == *"Timestamp="* ]] || { echo "This app isn't signed with a Developer ID Application certificate. Build it again as in docs/signing.md." >&2; exit 1; }
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 ditto -c -k --keepParent "$app" "$work/Nearlane.zip"

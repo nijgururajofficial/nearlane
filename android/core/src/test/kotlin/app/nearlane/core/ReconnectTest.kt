@@ -141,4 +141,61 @@ class ReconnectTest : WithMacHost() {
             }
         }
     }
+
+    /** A feature that throws something unexpected must not end the search for the Mac. */
+    @Test fun carriesOnAfterAnythingUnexpected() {
+        val mac = MacHost()
+        val phone = Phone()
+        pair(mac, phone)
+        phone.kill()
+        val left = java.util.concurrent.atomic.AtomicInteger(2)
+        val broken = object : SessionFeature {
+            override val handles = emptySet<MessageType>()
+            override suspend fun handle(message: Envelope): Envelope? = null
+            override suspend fun session(send: Outbox) { if (left.getAndDecrement() > 0) throw IllegalStateException("private text") }
+        }
+        val again = Phone(phone.storage, extra = listOf(broken))
+        again.await("connected after two failures") { it.link is Link.Connected && left.get() < 0 }
+        assertTrue(runBlocking { again.link.echo() } != null)
+        val log = again.log.export(emptyList())
+        assertEquals(2, Regex("link_failed error=IllegalStateException").findAll(log).count())
+        assertTrue("private text" !in log)
+    }
+
+    /** Old addresses that lead nowhere take seconds to fail, so the others must not wait for them. */
+    @Test fun anAddressThatLeadsNowhereDoesNotHoldUpTheRest() = runBlocking {
+        val mac = MacHost()
+        val phone = Phone()
+        pair(mac, phone)
+        val saved = phone.link.state.value.trust.mac!!
+        phone.kill()
+        val real = saved.endpoints.first().let { Endpoint(it.host, it.port) }
+        val nowhere = listOf(Endpoint("10.255.255.1", 9), Endpoint("10.255.255.2", 9))
+        val start = System.nanoTime()
+        val race = Channel.race(nowhere + real, saved.pin, identity, staggerMs = 200)
+        val took = (System.nanoTime() - start) / 1_000_000
+        assertEquals(real, race.winner?.endpoint)
+        race.winner?.close()
+        assertTrue("$took ms", took < 3_000)
+        assertEquals("Nobody there", null, Channel.race(listOf(Endpoint("127.0.0.1", 1)), saved.pin, identity).winner)
+        assertEquals("A key that isn't the Mac's never wins", null, Channel.race(listOf(real), Fingerprint(ByteArray(32).base64Url()), identity).winner)
+    }
+
+    @Test fun announcementsFromStrangersChangeNothing() {
+        val mac = MacHost()
+        val phone = Phone()
+        pair(mac, phone)
+        val trusted = phone.link.state.value.trust.mac!!
+        mac.kill()
+        phone.awaitWaiting(Why.NOT_RUNNING)
+        val name = "Nearlane-${trusted.pin.serviceTag}"
+        // It never leaves the local network, whatever is announced.
+        phone.link.onDiscovered(name, Endpoint("203.0.113.9", 443))
+        repeat(200) { phone.link.onDiscovered("Nearlane-%016x".format(it), Endpoint("192.168.1.9", 1)) }
+        repeat(50) { phone.link.onDiscovered(name, Endpoint("127.0.0.1", 1 + it)) }
+        phone.link.onLost(name)
+        MacHost()
+        phone.awaitConnected()
+        assertTrue(phone.link.state.value.trust.mac!!.endpoints.none { it.host == "203.0.113.9" })
+    }
 }

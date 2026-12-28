@@ -7,7 +7,7 @@ public enum NotificationEvent: Sendable {
 }
 
 /// What happened to an action or reply. Raw values are wire names, except `noAnswer`.
-public enum ActionOutcome: String, Sendable { case done, gone, failed, noAnswer }
+public enum ActionOutcome: String, Sendable { case done, gone, failed, notAllowed = "not_allowed", noAnswer }
 
 public struct NotificationEntry: Identifiable, Equatable, Sendable {
     public let id: UUID
@@ -33,6 +33,8 @@ public struct NotificationLog: Sendable {
 
     static let limit = 200
     static let alertWindow: TimeInterval = 120
+    /// Some apps post the same thing twice under different keys.
+    static let repeatWindow: TimeInterval = 10
     public private(set) var entries: [NotificationEntry] = []
     public init() {}
 
@@ -57,12 +59,17 @@ public struct NotificationLog: Sendable {
                 entries[i].isActive = false
             }
         }
+        let twin = entries.contains {
+            $0.device == device && $0.posted.key != posted.key && $0.posted.packageName == posted.packageName
+                && $0.posted.title == posted.title && $0.posted.text == posted.text
+                && abs($0.date.timeIntervalSince1970 - Double(posted.postedAt) / 1000) < Self.repeatWindow
+        }
         // An older entry with nothing the new one doesn't say.
         entries.removeAll { !$0.isActive && $0.device == device && posted.repeats($0.posted) }
         let entry = NotificationEntry(id: id, device: device, posted: posted, isActive: true)
         entries.insert(entry, at: entries.firstIndex { $0.posted.postedAt <= posted.postedAt } ?? entries.count)
         if entries.count > Self.limit { entries.removeLast(entries.count - Self.limit) }
-        if now.timeIntervalSince(entry.date) > Self.alertWindow { return .historyOnly }
+        if twin || now.timeIntervalSince(entry.date) > Self.alertWindow { return .historyOnly }
         return posted.silent ? .quiet : .alert
     }
 
@@ -155,14 +162,21 @@ extension NotificationGroup: CustomStringConvertible, CustomDebugStringConvertib
 public struct NotificationText: Equatable, Sendable {
     public var title: String, subtitle: String, body: String
 
+    /// More than a banner can show. The history has the rest.
+    static let maxTitle = 100, maxBody = 300
+
+    private static func short(_ text: String, _ limit: Int) -> String {
+        text.count > limit ? text.prefix(limit - 1).trimmingCharacters(in: .whitespacesAndNewlines) + "…" : text
+    }
+
     /// With `hidden`, only the app's name is revealed. Titles are hidden too, because they are usually a person's name.
     public init(_ posted: NotificationPosted, hidden: Bool) {
         if hidden {
             (title, subtitle, body) = (posted.app, "", "New notification")
         } else if let title = posted.title, !title.isEmpty {
-            (self.title, subtitle, body) = (title, posted.app, posted.text ?? "")
+            (self.title, subtitle, body) = (Self.short(title, Self.maxTitle), posted.app, Self.short(posted.text ?? "", Self.maxBody))
         } else {
-            (title, subtitle, body) = (posted.app, "", posted.text ?? "")
+            (title, subtitle, body) = (posted.app, "", Self.short(posted.text ?? "", Self.maxBody))
         }
     }
 }

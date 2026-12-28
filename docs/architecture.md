@@ -3,6 +3,8 @@
 ```
 macos/                     Swift package, no third-party dependencies
   Sources/NearlaneCore/      messages, framing, pairing, identity, trust store, TLS server
+  Sources/NearlaneCamera/    what the app and the camera extension share
+  Sources/NearlaneCameraExtension/  the phone as a webcam in other apps, only in signed builds
   Sources/Nearlane/          SwiftUI and AppKit app: menu bar popover, main window (pairing happens inside it), send window
   Sources/NearlaneTestHost/  headless Mac host for the interop test, never shipped
 android/
@@ -33,7 +35,7 @@ scripts/                   build and test commands
 
 ## Android
 
-`LinkManager` owns trust, pairing and the connection, and publishes `LinkState`. `ConnectionService` runs it as a `connectedDevice` foreground service whenever a Mac is paired. Sockets are bound to the Wi-Fi or Ethernet network, so traffic does not leave over mobile data when the router has no internet. WorkManager is not used, because it cannot hold a live connection. `RetryAlarm` wakes the phone for the next attempt, `Discovery` looks for the Mac only while disconnected, `BackgroundHealth` spots battery limits, and `LinkText` holds the wording for every state.
+`LinkManager` owns trust, pairing and the connection, and publishes `LinkState`. `ConnectionService` runs it as a `connectedDevice` foreground service whenever a Mac is paired. Sockets are bound to the Wi-Fi or Ethernet network, so traffic does not leave over mobile data when the router has no internet. WorkManager is not used, because it cannot hold a live connection. `RetryAlarm` wakes the phone for the next attempt, `Discovery` looks for the Mac only while disconnected, `BackgroundHealth` spots battery limits, and `LinkText` holds the wording for every state. `Permits` (`android/core`) holds what the person lets the Mac do, and every relay asks it before acting.
 
 ## Notifications
 
@@ -46,7 +48,7 @@ Steps 2 and 3 have no platform UI code, so the tests cover them. App icons are s
 
 ## Clipboard, links, status and ring
 
-`ToolRelay` (`android/core`) and `HostServer` carry the messages. `ClipboardGate` exists on both sides and stops loops. On the Mac, `PhoneTools` holds the state and `ClipboardSync` checks the clipboard's change counter twice a second, because macOS sends no event. On the phone, `PhoneStatus` reports battery changes as they happen, and signal and storage every 30 seconds. `PhoneSound` reads and changes the sound mode and Do Not Disturb, which stock Android links together. `PhoneApps` lists the phone's apps for the Mac's app chooser. The phone keeps the choice.
+`ToolRelay` (`android/core`) and `HostServer` carry the messages. `ClipboardGate` exists on both sides and stops loops. On the Mac, `PhoneTools` holds the state and `ClipboardSync` checks the clipboard's change counter twice a second while a display is on, because macOS sends no event. On the phone, `PhoneStatus` reports battery changes as they happen, and signal and storage every 30 seconds, or every 5 minutes while its screen is off. `PhoneSound` reads and changes the sound mode and Do Not Disturb, which stock Android links together. `PhoneApps` lists the phone's apps for the Mac's app chooser. The phone keeps the choice.
 
 ## Wallpaper
 
@@ -54,7 +56,7 @@ Steps 2 and 3 have no platform UI code, so the tests cover them. App icons are s
 
 ## Files and photos
 
-`FileEngine` (`NearlaneCore`) and `FileRelay` (`android/core`) send one file at a time each way, in 256 KB chunks inside the normal connection, so other messages still get through. The receiver writes to a hidden or pending file, checks the size and SHA-256, and only then gives it a name nothing else uses. A retry starts from the beginning. A dropped connection fails the transfer on both sides, and nothing restarts by itself.
+`FileEngine` (`NearlaneCore`) and `FileRelay` (`android/core`) send one file at a time each way, in 256 KB chunks inside the normal connection, so other messages still get through. The receiver writes to a hidden or pending file, checks the size and SHA-256, and only then gives it a name nothing else uses. When the connection drops, both keep their place and go on by themselves after reconnecting, once the beginning proves to be the same. Both limit how many files arrive at once and how much space they may claim.
 
 - Mac: `PhoneFiles` holds the list, the save folder and the photo grid. `PhotoDragSource` drags photos out as file promises, so the original is fetched only after the drop.
 - Phone: `DownloadsStore` saves through MediaStore, `SharedFile` keeps a shared file open so a retry works after the share sheet closes, and `TransferNotices` shows progress and keeps the phone awake during a transfer.

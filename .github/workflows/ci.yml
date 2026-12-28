@@ -28,13 +28,14 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - run: scripts/check-version.sh
       - run: scripts/test-mac.sh
       - run: scripts/build-mac.sh release
       - run: scripts/test-interop.sh
 
   android:
     name: Android app
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -46,5 +47,6 @@ jobs:
           java-version: 21
       # Also checks that the Gradle wrapper is an official one.
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-      - run: ./gradlew :core:test :app:assembleDebug
+      # The release build differs from the debug one, so don't meet it for the first time on release day.
+      - run: ./gradlew :core:test :app:lintDebug :app:assembleDebug :app:assembleRelease -PunsignedRelease
         working-directory: android

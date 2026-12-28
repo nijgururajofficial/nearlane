@@ -60,6 +60,9 @@ class CoreTest {
             good.replace("192.168.1.20,10.0.0.5", "evil.example"), good.replace("s=ZG", "s="), good.replace("n=Alex", "n=%zz"))
         bad.forEach { assertEquals(it, PairingPayload.Result.NotNearlane, PairingPayload.parse(it)) }
         assertEquals(PairingPayload.Result.NewerVersion, PairingPayload.parse(good.replace("v=1", "v=2")))
+        assertEquals(PairingPayload.Result.NotLocal, PairingPayload.parse(good.replace("192.168.1.20,10.0.0.5", "203.0.113.5")))
+        val mixed = PairingPayload.parse(good.replace("192.168.1.20,10.0.0.5", "203.0.113.5,172.32.0.1,172.31.0.1")) as PairingPayload.Result.Ok
+        assertEquals("Only private addresses are ever used", listOf("172.31.0.1"), mixed.payload.endpoints.map { it.host })
     }
 
     @Test fun framesRoundTripAndBadOnesFail() {
@@ -94,6 +97,12 @@ class CoreTest {
             java.io.DataOutputStream(out).run { writeInt(body.size + 1); write(Framing.JSON); write(body) }
         }
         val error = assertThrows(ProtocolException::class.java) { Framing.read(DataInputStream(ByteArrayInputStream(broken.toByteArray()))) }
+        val names = "${FileOffer("i", "SECRET.pdf", 1, "x/y")} ${PhotosListResult("all", listOf(PhotoInfo("1", "SECRET.jpg", 1, 1, 1, 1, "x/y")))} " +
+            "${Transfer(java.util.UUID.randomUUID(), true, "SECRET.txt", 1, "x/y")} ${VideoType("SECRET")} ${PairProof("SECRET", "SECRET")} " +
+            "${ClipboardPush("SECRET", "o", "h")} ${ShareText("SECRET")} ${Hello(1, 1, "SECRET", "android", "1", Intent.PAIR)} ${HelloAck(1, "SECRET", "macos", "1")}"
+        assertTrue(names, "SECRET" !in names)
+        val qr = PairingPayload.parse(json("pairing-vectors.json")["qr"]!!.jsonPrimitive.content)
+        assertTrue("$qr", "secret=" !in "$qr" && "192.168" !in "$qr")
         val printed = "$n $envelope ${NotificationAction("k", "0", "SECRET")} $error ${error.cause}"
         assertTrue(printed, "SECRET" !in printed && "Alice" !in printed)
     }

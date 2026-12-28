@@ -11,18 +11,23 @@ public struct ClipboardGate: Sendable {
 
     static func hash(_ text: String) -> String { Data(SHA256.hash(data: Data(text.utf8))).base64URL }
 
-    /// The message for text copied here, or nil when it should not be sent.
-    public mutating func outgoing(_ text: String) -> ClipboardPush? {
-        guard !text.isEmpty, text.utf8.count <= Self.maxBytes else { return nil }
+    public static func fits(_ text: String) -> Bool { !text.isEmpty && text.utf8.count <= maxBytes }
+
+    /// The message for text copied here, or nil when the other side has it already or it should not be sent.
+    /// Call `delivered` once it has arrived. Until then the same text can be sent again.
+    public func outgoing(_ text: String) -> ClipboardPush? {
+        guard Self.fits(text) else { return nil }
         let hash = Self.hash(text)
         guard hash != last else { return nil }
-        last = hash
         return ClipboardPush(text: text, origin: origin, hash: hash)
     }
 
-    /// The text to put on this clipboard, or nil when it is our own, already here, or damaged.
+    /// The other side has this now.
+    public mutating func delivered(_ push: ClipboardPush) { last = push.hash }
+
+    /// The text to put on this clipboard, or nil when it is our own, already here, too long or damaged.
     public mutating func incoming(_ push: ClipboardPush) -> String? {
-        guard push.origin != origin, push.hash != last, !push.text.isEmpty, Self.hash(push.text) == push.hash else { return nil }
+        guard push.origin != origin, push.hash != last || push.asked == true, Self.fits(push.text), Self.hash(push.text) == push.hash else { return nil }
         last = push.hash
         return push.text
     }

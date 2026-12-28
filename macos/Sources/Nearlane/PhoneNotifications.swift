@@ -210,7 +210,7 @@ final class PhoneNotifications: NSObject, ObservableObject {
         }
         let content = UNMutableNotificationContent()
         content.title = item.link == nil ? "Text from your phone" : "Link from your phone"
-        content.body = hidden ? Self.hiddenText : String(item.text.prefix(1_000))
+        content.body = hidden ? Self.hiddenText : item.text.count > 300 ? item.text.prefix(299) + "…" : item.text
         content.categoryIdentifier = id
         content.sound = quiet ? nil : .default
         content.interruptionLevel = quiet ? .passive : .active
@@ -342,6 +342,7 @@ final class PhoneNotifications: NSObject, ObservableObject {
             return
         case .gone: problem = "It's no longer on the phone."
         case .failed: problem = "The app on the phone didn't accept it."
+        case .notAllowed: problem = "It's turned off on the phone."
         case .noAnswer: problem = "The phone didn't answer."
         }
         let what = action.reply ? "Reply not sent" : "“\(action.title)” didn't work"

@@ -18,8 +18,11 @@ let directory = URL(filePath: CommandLine.arguments[1])
 let store = try TrustStore(storage: FileStorage(directory: directory))
 // NEARLANE_TEST_VERSION pretends this Mac speaks only that protocol version.
 let version = ProcessInfo.processInfo.environment["NEARLANE_TEST_VERSION"].flatMap(Int.init) ?? NearlaneProtocol.version
+// NEARLANE_TEST_TIMEOUTS=<ask>,<stall>,<keep> makes files time out sooner, in seconds.
+let times = (ProcessInfo.processInfo.environment["NEARLANE_TEST_TIMEOUTS"] ?? "").split(separator: ",").compactMap { Double($0) }
+let timeouts = times.count == 3 ? FileTimeouts(ask: times[0], stall: times[1], keep: times[2]) : FileTimeouts()
 let log = EventLog()
-let host = HostServer(store: store, name: "Test Mac", appVersion: "test", advertise: false, log: log, versions: version...version)
+let host = HostServer(store: store, name: "Test Mac", appVersion: "test", advertise: false, log: log, versions: version...version, fileTimeouts: timeouts)
 let latest = Latest()
 
 final class Latest: @unchecked Sendable {
@@ -109,8 +112,8 @@ while let line = readLine() {
             print("sounded \($0.map { "\($0.mode.rawValue) \($0.doNotDisturb) \($0.canChange)" } ?? "nothing")")
         }
         case "clip":
-            var gate = ClipboardGate(origin: host.fingerprint)
-            if let push = gate.outgoing(String(line.dropFirst(5))) { host.pushClipboard(push) }
+            let gate = ClipboardGate(origin: host.fingerprint)
+            if let push = gate.outgoing(String(line.dropFirst(5))) { host.pushClipboard(push) { print("pushed \($0)") } }
         case "share": host.share(fp, text: String(line.dropFirst(6))) { print("share \($0)") }
         case "picture": host.fetchWallpaper(fp, hash: words[1]) { jpeg in
             if words.count > 2 { FileManager.default.createFile(atPath: words[2], contents: jpeg) }

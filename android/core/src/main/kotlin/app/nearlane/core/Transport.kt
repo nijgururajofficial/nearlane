@@ -1,10 +1,15 @@
 package app.nearlane.core
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -22,6 +27,7 @@ import javax.net.ssl.SSLEngine
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.X509ExtendedKeyManager
 import javax.net.ssl.X509ExtendedTrustManager
+import kotlinx.coroutines.channels.Channel as Queue
 
 /** The phone's long-lived key. On Android the private key stays inside the Android Keystore. */
 class DeviceIdentity(val privateKey: PrivateKey, val certificate: X509Certificate) {
@@ -61,9 +67,11 @@ class Channel private constructor(private val socket: SSLSocket, val endpoint: E
     private val input = DataInputStream(socket.inputStream.buffered())
     private val output = socket.outputStream
     private val writeLock = Mutex()
+    /** Agreed in the first exchange. Every message carries it from then on. */
+    @Volatile var version = Protocol.VERSION
 
     suspend fun send(envelope: Envelope): Envelope = withContext(Dispatchers.IO) {
-        writeLock.withLock { Framing.write(output, envelope) }
+        writeLock.withLock { Framing.write(output, if (envelope.v == version) envelope else envelope.copy(v = version)) }
         envelope
     }
 
@@ -100,9 +108,59 @@ class Channel private constructor(private val socket: SSLSocket, val endpoint: E
                 tls.enabledProtocols = arrayOf("TLSv1.3")
                 tls.sslParameters = tls.sslParameters.apply { applicationProtocols = arrayOf(Protocol.ALPN) }
                 tls.startHandshake()
+                if (tls.applicationProtocol != Protocol.ALPN) throw ProtocolException("Not Nearlane")
                 Channel(tls, endpoint)
             }
         }
+
+        /** The first address that leads to the Mac, or why each of them did not. */
+        class Race(val winner: Channel?, val failures: List<Exception>)
+
+        /**
+         * Tries the addresses in order without waiting long for any of them, because one that leads nowhere can take
+         * seconds to say so. Only the holder of the pinned key can win.
+         */
+        suspend fun race(
+            endpoints: List<Endpoint>, pin: Fingerprint, identity: DeviceIdentity, newSocket: () -> Socket = ::Socket, staggerMs: Long = STAGGER_MS,
+        ): Race {
+            var winner: Channel? = null
+            try {
+                return coroutineScope {
+                    // Null means it is time for the next one.
+                    val results = Queue<Result<Channel>?>(Queue.UNLIMITED)
+                    val attempts = mutableListOf<Job>()
+                    val failures = mutableListOf<Exception>()
+                    val left = ArrayDeque(endpoints)
+                    var running = 0
+                    fun next() {
+                        val endpoint = left.removeFirstOrNull() ?: return
+                        running++
+                        attempts += launch {
+                            val result = try { Result.success(open(endpoint, pin, identity, newSocket)) } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
+                            results.trySend(result)
+                        }
+                        if (left.isNotEmpty()) attempts += launch { delay(staggerMs); results.trySend(null) }
+                    }
+                    try {
+                        next()
+                        while (winner == null && running > 0) {
+                            results.receive()?.fold({ winner = it }) { running--; failures += it as Exception }
+                            if (winner == null) next()
+                        }
+                    } finally {
+                        withContext(NonCancellable) {
+                            attempts.forEach { it.cancel() }
+                            attempts.joinAll()
+                            results.close()
+                            for (late in results) late?.getOrNull()?.close()
+                        }
+                    }
+                    Race(winner, failures)
+                }
+            } catch (e: Throwable) { winner?.close(); throw e }
+        }
+
+        private const val STAGGER_MS = 400L
 
         /** Blocking socket calls ignore coroutine cancellation, so cancellation closes the socket under them. */
         private suspend fun <T> closingOnCancel(socket: Closeable, block: () -> T): T = coroutineScope {
