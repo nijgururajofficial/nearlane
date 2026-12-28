@@ -1,0 +1,17 @@
+{
+  "secret": "ZGVmZ2hpamtsbW5vcHFycw",
+  "macFingerprint": "NIpin1zu0DLD6HBuxH2b-vsA-0JQsBjdllQ1ylDLg24",
+  "phoneFingerprint": "RVadpX9Le_Ry16hk70eBRRyuY4P-6fsK5AxZqhzkdbc",
+  "phoneNonce": "AAECAwQFBgcICQoLDA0ODw",
+  "macNonce": "EBESExQVFhcYGRobHB0eHw",
+  "phoneProof": "PJWGc8NEMqg4KOPLPo7AJcdBNWjnUzcall1qZ9Q1rxA",
+  "macProof": "upuAi_wLDcD5_sMYKFW92UX9WMgTERhC1MSwciaPyRU",
+  "code": "145456",
+  "qr": "nearlane://pair?v=1&fp=NIpin1zu0DLD6HBuxH2b-vsA-0JQsBjdllQ1ylDLg24&s=ZGVmZ2hpamtsbW5vcHFycw&n=Alex%27s%20Mac%20%26%20Co&h=192.168.1.20,10.0.0.5&p=52345",
+  "qrName": "Alex's Mac & Co",
+  "qrHosts": [
+    "192.168.1.20",
+    "10.0.0.5"
+  ],
+  "qrPort": 52345
+}

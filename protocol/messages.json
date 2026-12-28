@@ -1,0 +1,637 @@
+{
+  "protocolVersion": 1,
+  "messages": [
+    {
+      "type": "hello",
+      "direction": "phone-to-mac",
+      "status": "implemented",
+      "reply": false,
+      "example": {
+        "minVersion": 1,
+        "maxVersion": 1,
+        "name": "Pixel 9",
+        "platform": "android",
+        "appVersion": "0.1.0",
+        "intent": "session"
+      }
+    },
+    {
+      "type": "hello.ack",
+      "direction": "mac-to-phone",
+      "status": "implemented",
+      "reply": true,
+      "example": {
+        "version": 1,
+        "name": "Studio Mac",
+        "platform": "macos",
+        "appVersion": "0.1.0"
+      }
+    },
+    {
+      "type": "error",
+      "direction": "both",
+      "status": "implemented",
+      "reply": true,
+      "example": {
+        "code": "not_paired",
+        "message": "This phone is not paired with this Mac."
+      }
+    },
+    {
+      "type": "ping",
+      "direction": "both",
+      "status": "implemented",
+      "reply": false,
+      "example": {}
+    },
+    {
+      "type": "pong",
+      "direction": "both",
+      "status": "implemented",
+      "reply": true,
+      "example": {}
+    },
+    {
+      "type": "echo",
+      "direction": "both",
+      "status": "implemented",
+      "reply": false,
+      "example": {
+        "text": "hello from Nearlane",
+        "sentAt": 1766400000000
+      }
+    },
+    {
+      "type": "echo.reply",
+      "direction": "both",
+      "status": "implemented",
+      "reply": true,
+      "example": {
+        "text": "hello from Nearlane",
+        "sentAt": 1766400000000
+      }
+    },
+    {
+      "type": "pair.request",
+      "direction": "phone-to-mac",
+      "status": "implemented",
+      "reply": false,
+      "example": {
+        "nonce": "AAECAwQFBgcICQoLDA0ODw",
+        "proof": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+      }
+    },
+    {
+      "type": "pair.challenge",
+      "direction": "mac-to-phone",
+      "status": "implemented",
+      "reply": true,
+      "example": {
+        "nonce": "AAECAwQFBgcICQoLDA0ODw",
+        "proof": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+      }
+    },
+    {
+      "type": "pair.confirm",
+      "direction": "both",
+      "status": "implemented",
+      "reply": false,
+      "example": {}
+    },
+    {
+      "type": "pair.reject",
+      "direction": "both",
+      "status": "implemented",
+      "reply": false,
+      "example": {
+        "reason": "declined"
+      }
+    },
+    {
+      "type": "unpair",
+      "direction": "both",
+      "status": "implemented",
+      "reply": false,
+      "example": {}
+    },
+    {
+      "type": "unpair.ack",
+      "direction": "both",
+      "status": "implemented",
+      "reply": true,
+      "example": {}
+    },
+    {
+      "type": "bye",
+      "direction": "mac-to-phone",
+      "status": "implemented",
+      "reply": false,
+      "example": {
+        "reason": "sleep"
+      }
+    },
+    {
+      "type": "notification.state",
+      "direction": "phone-to-mac",
+      "status": "implemented",
+      "reply": false,
+      "example": {
+        "access": true,
+        "active": [
+          "0|com.example|1"
+        ],
+        "muted": [
+          {
+            "packageName": "com.example.noisy",
+            "app": "Noisy"
+          }
+        ]
+      }
+    },
+    {
+      "type": "notification.posted",
+      "direction": "phone-to-mac",
+      "status": "implemented",
+      "reply": false,
+      "example": {
+        "key": "0|com.example|1",
+        "app": "Example",
+        "packageName": "com.example",
+        "title": "Title",
+        "text": "Body",
+        "postedAt": 1766400000000,
+        "silent": false,
+        "icon": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+        "actions": [
+          {
+            "id": "0.1f",
+            "title": "Reply",
+            "reply": true
+          },
+          {
+            "id": "1.2e",
+            "title": "Mark as read",
+            "reply": false
+          }
+        ]
+      }
+    },
+    {
+      "type": "notification.removed",
+      "direction": "phone-to-mac",
+      "status": "implemented",
+      "reply": false,
+      "example": {
+        "key": "0|com.example|1"
+      }
+    },
+    {
+      "type": "notification.dismiss",
+      "direction": "mac-to-phone",
+      "status": "implemented",
+      "reply": false,
+      "example": {
+        "key": "0|com.example|1"
+      }
+    },
+    {
+      "type": "notification.action",
+      "direction": "mac-to-phone",
+      "status": "implemented",
+      "reply": false,
+      "example": {
+        "key": "0|com.example|1",
+        "action": "0.1f",
+        "text": "On my way"
+      }
+    },
+    {
+      "type": "notification.result",
+      "direction": "phone-to-mac",
+      "status": "implemented",
+      "reply": true,
+      "example": {
+        "status": "done"
+      }
+    },
+    {
+      "type": "notification.mute",
+      "direction": "mac-to-phone",
+      "status": "implemented",
+      "reply": false,
+      "example": {
+        "packageName": "com.example.noisy",
+        "muted": true
+      }
+    },
+    {
+      "type": "apps.list",
+      "direction": "mac-to-phone",
+      "status": "implemented",
+      "reply": false,
+      "example": {}
+    },
+    {
+      "type": "apps.list.result",
+      "direction": "phone-to-mac",
+      "status": "implemented",
+      "reply": true,
+      "example": {
+        "apps": [
+          {
+            "packageName": "com.example.chat",
+            "app": "Chat",
+            "icon": "47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU"
+          }
+        ]
+      }
+    },
+    {
+      "type": "apps.mute",
+      "direction": "mac-to-phone",
+      "status": "implemented",
+      "reply": false,
+      "example": {
+        "packageNames": [
+          "com.example.chat",
+          "com.example.noisy"
+        ],
+        "muted": true
+      }
+    },
+    {
+      "type": "icon.get",
+      "direction": "mac-to-phone",
+      "status": "implemented",
+      "reply": false,
+      "example": {
+        "hash": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+      }
+    },
+    {
+      "type": "icon.data",
+      "direction": "phone-to-mac",
+      "status": "implemented",
+      "reply": true,
+      "example": {
+        "hash": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+        "png": "iVBORw0KGgo"
+      }
+    },
+    {
+      "type": "clipboard.push",
+      "direction": "both",
+      "status": "implemented",
+      "reply": false,
+      "example": {
+        "text": "copied text",
+        "origin": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+        "hash": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+      }
+    },
+    {
+      "type": "clipboard.result",
+      "direction": "both",
+      "status": "implemented",
+      "reply": true,
+      "example": {
+        "status": "done"
+      }
+    },
+    {
+      "type": "share.text",
+      "direction": "both",
+      "status": "implemented",
+      "reply": false,
+      "example": {
+        "text": "https://example.com/"
+      }
+    },
+    {
+      "type": "share.ack",
+      "direction": "both",
+      "status": "implemented",
+      "reply": true,
+      "example": {}
+    },
+    {
+      "type": "device.status",
+      "direction": "phone-to-mac",
+      "status": "implemented",
+      "reply": false,
+      "example": {
+        "idle": false,
+        "batteryPercent": 80,
+        "charging": true,
+        "pluggedIn": true,
+        "model": "Pixel 9",
+        "osVersion": "16",
+        "network": "wifi",
+        "signalDbm": -55,
+        "storageFreeBytes": 64000000000,
+        "storageTotalBytes": 128000000000,
+        "bluetooth": true,
+        "mobile": "on",
+        "carrier": "Example Mobile",
+        "mobileBars": 3
+      }
+    },
+    {
+      "type": "sound.state",
+      "direction": "phone-to-mac",
+      "status": "implemented",
+      "reply": false,
+      "example": {
+        "mode": "vibrate",
+        "doNotDisturb": false,
+        "canChange": true
+      }
+    },
+    {
+      "type": "sound.set",
+      "direction": "mac-to-phone",
+      "status": "implemented",
+      "reply": false,
+      "example": {
+        "mode": "sound",
+        "doNotDisturb": true
+      }
+    },
+    {
+      "type": "ring.start",
+      "direction": "mac-to-phone",
+      "status": "implemented",
+      "reply": false,
+      "example": {}
+    },
+    {
+      "type": "ring.stop",
+      "direction": "mac-to-phone",
+      "status": "implemented",
+      "reply": false,
+      "example": {}
+    },
+    {
+      "type": "ring.state",
+      "direction": "phone-to-mac",
+      "status": "implemented",
+      "reply": false,
+      "example": {
+        "ringing": true
+      }
+    },
+    {
+      "type": "wallpaper.state",
+      "direction": "both",
+      "status": "implemented",
+      "reply": false,
+      "example": {
+        "hash": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+        "colors": [
+          "#343E65",
+          "#ADC1E4"
+        ]
+      }
+    },
+    {
+      "type": "wallpaper.get",
+      "direction": "both",
+      "status": "implemented",
+      "reply": false,
+      "example": {
+        "hash": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+      }
+    },
+    {
+      "type": "wallpaper.data",
+      "direction": "both",
+      "status": "implemented",
+      "reply": true,
+      "example": {
+        "hash": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+        "jpeg": "_9j_4AAQ"
+      }
+    },
+    {
+      "type": "file.offer",
+      "direction": "both",
+      "status": "implemented",
+      "reply": false,
+      "example": {
+        "transferId": "0f8fad5b-d9cb-469f-a165-70867728950e",
+        "name": "report.pdf",
+        "size": 123456,
+        "mimeType": "application/pdf"
+      }
+    },
+    {
+      "type": "file.accept",
+      "direction": "both",
+      "status": "implemented",
+      "reply": true,
+      "example": {
+        "transferId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+      }
+    },
+    {
+      "type": "file.reject",
+      "direction": "both",
+      "status": "implemented",
+      "reply": true,
+      "example": {
+        "transferId": "0f8fad5b-d9cb-469f-a165-70867728950e",
+        "reason": "no_space"
+      }
+    },
+    {
+      "type": "file.complete",
+      "direction": "both",
+      "status": "implemented",
+      "reply": false,
+      "example": {
+        "transferId": "0f8fad5b-d9cb-469f-a165-70867728950e",
+        "sha256": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+      }
+    },
+    {
+      "type": "file.result",
+      "direction": "both",
+      "status": "implemented",
+      "reply": true,
+      "example": {
+        "transferId": "0f8fad5b-d9cb-469f-a165-70867728950e",
+        "status": "saved"
+      }
+    },
+    {
+      "type": "file.cancel",
+      "direction": "both",
+      "status": "implemented",
+      "reply": false,
+      "example": {
+        "transferId": "0f8fad5b-d9cb-469f-a165-70867728950e",
+        "reason": "cancelled"
+      }
+    },
+    {
+      "type": "file.retry",
+      "direction": "both",
+      "status": "implemented",
+      "reply": false,
+      "example": {
+        "transferId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+      }
+    },
+    {
+      "type": "photos.list",
+      "direction": "mac-to-phone",
+      "status": "implemented",
+      "reply": false,
+      "example": {
+        "limit": 60,
+        "offset": 0
+      }
+    },
+    {
+      "type": "photos.list.result",
+      "direction": "phone-to-mac",
+      "status": "implemented",
+      "reply": true,
+      "example": {
+        "access": "all",
+        "photos": [
+          {
+            "id": "42",
+            "name": "IMG_0042.jpg",
+            "takenAt": 1766400000000,
+            "width": 4000,
+            "height": 3000,
+            "size": 3456789,
+            "mimeType": "image/jpeg"
+          }
+        ]
+      }
+    },
+    {
+      "type": "photos.image",
+      "direction": "mac-to-phone",
+      "status": "implemented",
+      "reply": false,
+      "example": {
+        "id": "42",
+        "maxPixels": 320
+      }
+    },
+    {
+      "type": "photos.image.data",
+      "direction": "phone-to-mac",
+      "status": "implemented",
+      "reply": true,
+      "example": {
+        "id": "42",
+        "jpeg": "_9j_4AAQ"
+      }
+    },
+    {
+      "type": "photos.get",
+      "direction": "mac-to-phone",
+      "status": "implemented",
+      "reply": false,
+      "example": {
+        "id": "42",
+        "transferId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+      }
+    },
+    {
+      "type": "photos.changed",
+      "direction": "phone-to-mac",
+      "status": "implemented",
+      "reply": false,
+      "example": {}
+    },
+    {
+      "type": "video.offer",
+      "direction": "phone-to-mac",
+      "status": "implemented",
+      "reply": false,
+      "example": {
+        "source": "camera"
+      }
+    },
+    {
+      "type": "video.start",
+      "direction": "mac-to-phone",
+      "status": "implemented",
+      "reply": false,
+      "example": {
+        "source": "camera",
+        "facing": "back"
+      }
+    },
+    {
+      "type": "video.state",
+      "direction": "phone-to-mac",
+      "status": "implemented",
+      "reply": true,
+      "example": {
+        "source": "camera",
+        "state": "ended",
+        "reason": "declined",
+        "facing": "back",
+        "control": true
+      }
+    },
+    {
+      "type": "video.stop",
+      "direction": "mac-to-phone",
+      "status": "implemented",
+      "reply": false,
+      "example": {}
+    },
+    {
+      "type": "video.keyframe",
+      "direction": "mac-to-phone",
+      "status": "implemented",
+      "reply": false,
+      "example": {}
+    },
+    {
+      "type": "video.ack",
+      "direction": "mac-to-phone",
+      "status": "implemented",
+      "reply": false,
+      "example": {
+        "frame": 120
+      }
+    },
+    {
+      "type": "video.touch",
+      "direction": "mac-to-phone",
+      "status": "implemented",
+      "reply": false,
+      "example": {
+        "phase": "down",
+        "x": 0.5,
+        "y": 0.25
+      }
+    },
+    {
+      "type": "video.type",
+      "direction": "mac-to-phone",
+      "status": "implemented",
+      "reply": false,
+      "example": {
+        "text": "Hello"
+      }
+    },
+    {
+      "type": "video.key",
+      "direction": "mac-to-phone",
+      "status": "implemented",
+      "reply": false,
+      "example": {
+        "key": "back"
+      }
+    }
+  ]
+}

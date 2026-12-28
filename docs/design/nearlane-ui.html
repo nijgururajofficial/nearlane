@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Nearlane UI design</title>
+<meta name="claude:search" content="Interactive UI concept for Nearlane, a Mac and Android companion app. Shows a macOS window and an Android phone side by side; people pair the two by QR code, switch tabs, send a file, ring the phone, reply to notifications, pick photos and copy text. White and dark themes with blue, green and orange accents, with design notes, colour tokens and type scale. Also called a clickable prototype or mock-up.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#111111);--stage:light-dark(#f5f5f5,#181818);
+--win:light-dark(#ffffff,#1c1c1c);--bar:light-dark(#fafafa,#202020);--card:light-dark(#f7f7f7,#262626);--up:light-dark(#ffffff,#333333);
+--line:light-dark(#00000017,#ffffff1c);--ink:light-dark(#171717,#f5f5f5);--mute:light-dark(#5f5f5f,#ababab);
+--pri:light-dark(#2458d3,#8ab0ff);--onpri:light-dark(#ffffff,#0d1f4a);--tint:light-dark(#e6edfd,#26345a);
+--ok:light-dark(#197a43,#6fd79a);--oktint:light-dark(#e0f3e7,#213d2c);
+--warm:light-dark(#b0470f,#ffb27d);--onwarm:light-dark(#ffffff,#431b04);--warmtint:light-dark(#fdeade,#4a3020);
+--shadow:light-dark(#0000001f,#00000080);--disp:"Bricolage Grotesque",system-ui,sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,-apple-system,Roboto,sans-serif;overflow-x:clip}
+h1,h2,h3,p{margin:0}h1,h2,h3,.disp{font-family:var(--disp);font-weight:700;letter-spacing:-.02em;line-height:1.15}
+h1{font-size:clamp(36px,5.6vw,62px);line-height:1.05}h2{font-size:clamp(30px,4vw,44px);line-height:1.08}h3{font-size:19px}
+button,input{font:inherit;color:inherit}button{cursor:pointer;border:0;background:none;padding:0}
+:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
+svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.page{max-width:1240px;margin:auto;padding:22px max(20px,2vw) 48px}
+.row{display:flex;align-items:center;gap:12px}.wrap{flex-wrap:wrap}.sp{justify-content:space-between}.grow{flex:1}
+.mute{color:var(--mute)}.sm{font-size:13px}.b{font-weight:600}.live{color:var(--ok)}
+.cut{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.logo{width:42px;height:42px;border-radius:12px;background:var(--pri);color:var(--onpri);display:grid;place-items:center;flex:none}
+.seg{display:flex;padding:4px;border:1px solid var(--line);border-radius:99px;background:var(--win)}
+.seg button{min-height:40px;padding:0 17px;border-radius:99px;font-weight:600;font-size:14px;color:var(--mute)}
+.seg [aria-pressed=true]{background:var(--pri);color:var(--onpri)}
+.round{width:48px;height:48px;border-radius:50%;border:1px solid var(--line);background:var(--win);display:grid;place-items:center;flex:none}
+.hero{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:28px 56px;align-items:end;padding:52px 0 34px}
+.hero u{text-decoration:none;background:linear-gradient(var(--tint),var(--tint)) 0 92%/100% .3em no-repeat}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border:1px solid var(--line);border-radius:99px;font-weight:500;font-size:14px;background:var(--win)}
+.pill svg{width:17px;height:17px;color:var(--pri)}.pill.off{border-style:dashed;background:none;color:var(--mute)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--ok);flex:none}
+.try{background:var(--win);border:1px solid var(--line);border-radius:22px;padding:18px 22px;display:grid;gap:6px;margin-top:18px}
+.stage{background:var(--stage);border-radius:36px;padding:34px;display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:32px;align-items:start}
+.stage[data-view=mac],.stage[data-view=phone]{grid-template-columns:minmax(0,1fr)}
+.stage[data-view=mac] #phoneCol,.stage[data-view=phone] #macCol{display:none}
+.stage[data-view=phone] #phoneCol{width:min(330px,100%);margin:auto}
+.cap{font-weight:600;font-size:14px;color:var(--mute);margin-bottom:12px}
+.menubar{display:flex;align-items:center;gap:18px;padding:7px 16px;border-radius:14px;background:var(--win);border:1px solid var(--line);font-size:14px;margin-bottom:14px}
+.chip{display:inline-flex;align-items:center;gap:6px;background:var(--tint);color:var(--pri);font-weight:600;border-radius:99px;padding:5px 12px;font-size:13px;white-space:nowrap}
+.chip.ok{background:var(--oktint);color:var(--ok)}.chip.warm{background:var(--warmtint);color:var(--warm)}.chip svg{width:16px;height:16px}
+.window{background:var(--win);border:1px solid var(--line);border-radius:24px;overflow:hidden;box-shadow:0 24px 50px -18px var(--shadow);position:relative;min-height:910px}
+.title{display:flex;align-items:center;gap:18px;padding:13px 20px;background:var(--bar);border-bottom:1px solid var(--line)}
+.lights{display:flex;gap:8px}.lights i{flex:none;width:12px;height:12px;border-radius:50%;background:var(--mute);opacity:.45}
+.search{margin-left:auto;display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:99px;padding:0 14px;background:var(--win);width:min(330px,64%);color:var(--mute)}
+.search input{border:0;background:none;outline:0;width:100%;height:40px;font-size:14px;color:var(--ink)}.search input::placeholder,.reply input::placeholder{color:var(--mute);opacity:1}
+.search:focus-within{outline:2px solid var(--pri)}
+kbd{font:500 12px Inter,sans-serif;border:1px solid var(--line);border-radius:6px;padding:1px 6px}
+.body{padding:18px;display:grid;gap:14px}
+.tabs{display:flex;padding:4px;border-radius:99px;border:1px solid var(--line);background:var(--card);overflow-x:auto;scrollbar-width:none}
+.tabs button{flex:1 0 auto;display:flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:0 11px;border-radius:99px;font-weight:500;font-size:14px;color:var(--mute)}
+.tabs [aria-selected=true]{background:var(--up);color:var(--ink);box-shadow:0 1px 4px var(--shadow)}.tabs [aria-selected=true] svg{color:var(--pri)}
+.n{background:var(--warm);color:var(--onwarm);font-size:12px;font-weight:600;border-radius:99px;min-width:20px;padding:1px 6px;text-align:center}
+.card{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:18px 20px}
+.device{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:22px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:18px}
+.stat{background:var(--up);border:1px solid var(--line);border-radius:16px;padding:12px 13px;font-size:13px}.stat b{display:block;font-size:19px;margin:3px 0}
+.stat .row{gap:6px;color:var(--mute)}.stat svg{width:16px;height:16px}
+.meter{height:6px;border-radius:9px;background:var(--tint);overflow:hidden;margin-top:8px}.meter i{display:block;height:100%;background:var(--pri);border-radius:9px}
+.acts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.act{text-align:left;display:grid;gap:3px;align-content:start;background:var(--card);border:1px solid var(--line);border-radius:22px;padding:16px}
+.act:hover:not(:disabled){background:var(--up)}.act:disabled{cursor:default}
+.ico{width:42px;height:42px;border-radius:13px;background:var(--tint);color:var(--pri);display:grid;place-items:center;flex:none}
+.act .ico{margin-bottom:12px}.ico.ok{background:var(--oktint);color:var(--ok)}.ico.warm{background:var(--warmtint);color:var(--warm)}.ico.off{background:var(--up);color:var(--mute)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.btn{min-height:40px;padding:8px 17px;border-radius:99px;font-weight:600;font-size:14px;border:1px solid var(--line);background:var(--win)}
+.btn:hover{background:var(--up)}.btn.p{background:var(--pri);color:var(--onpri);border-color:transparent}.btn.p:hover{filter:brightness(1.07)}
+.btn.w{background:var(--warm);color:var(--onwarm);border-color:transparent}.btn:disabled{opacity:.5;cursor:default}
+.link{color:var(--pri);font-weight:600;font-size:14px;min-height:36px;white-space:nowrap}
+.item{display:flex;gap:13px;padding:13px 0;border-top:1px solid var(--line);align-items:center}:not(.item)+.item{border-top:0}.item.top{align-items:flex-start}
+.av{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;font-weight:600;flex:none;color:#fff}
+.lane{display:flex;align-items:center;gap:12px;margin:12px 0}
+.lane i{flex:1;height:3px;background:repeating-linear-gradient(90deg,var(--pri) 0 10px,transparent 10px 18px);position:relative}
+.lane i::after{content:"";position:absolute;width:12px;height:12px;border-radius:50%;background:var(--warm);top:-5px;left:0;animation:go 3.2s ease-in-out infinite}
+@keyframes go{0%,8%{left:0}75%,100%{left:calc(100% - 12px)}}
+.drop{border:2px dashed var(--line);border-radius:22px;padding:24px 20px;text-align:center;display:grid;gap:6px;justify-items:center;align-content:center}
+.drop.over{border-color:var(--pri);background:var(--tint)}.drop .ico{border-radius:50%;width:52px;height:52px;margin-bottom:4px}
+.photos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0}
+.photo{border-radius:15px;overflow:hidden;aspect-ratio:1;position:relative;text-align:left}.photo svg.pic{width:100%;height:100%;display:block}
+.photo span{position:absolute;left:10px;bottom:8px;right:6px;font-size:13px;font-weight:600;color:#fff;line-height:1.2}
+.photo[aria-pressed=true]{outline:3px solid var(--pri);outline-offset:2px}
+.tick{position:absolute;right:7px;top:7px;width:26px;height:26px;border-radius:50%;background:#fff;color:#171717;display:grid;place-items:center}.tick svg{width:16px;height:16px}
+.sw{width:50px;height:30px;border-radius:99px;background:light-dark(#c4c4c4,#4d4d4d);position:relative;flex:none;transition:background .2s}
+.sw::after{content:"";position:absolute;width:24px;height:24px;border-radius:50%;background:#fff;top:3px;left:3px;transition:left .2s}
+.sw[aria-checked=true]{background:light-dark(#197a43,#3da868)}.sw[aria-checked=true]::after{left:23px}
+.reply{display:flex;gap:8px;margin-top:10px}.reply input{flex:1;height:42px;border-radius:99px;border:1px solid var(--line);background:var(--win);padding:0 15px;font-size:16px}
+.phone{background:light-dark(#171717,#000000);border-radius:46px;padding:11px;box-shadow:0 24px 50px -18px var(--shadow)}
+.screen{height:940px;border-radius:36px;overflow:hidden;background:var(--win);display:flex;flex-direction:column;position:relative}
+.phone.ring{animation:shake .12s linear 12}@keyframes shake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+.status{display:flex;justify-content:space-between;align-items:center;padding:13px 22px 6px;font-size:14px;font-weight:600;position:relative}
+.status::after{content:"";position:absolute;width:14px;height:14px;border-radius:50%;background:light-dark(#171717,#000000);left:calc(50% - 7px);top:12px}.status svg{width:17px;height:17px}
+.scr{flex:1;overflow-y:auto;padding:10px 16px 16px;display:grid;gap:12px;align-content:start;scrollbar-width:none}
+.phone .card{padding:15px 16px}.phone .device{text-align:center;padding:20px 14px 14px}
+.lap{width:112px;margin:0 auto 12px}.lap i{display:block;height:70px;border:3px solid #8a8a8a;border-radius:9px 9px 0 0;background:linear-gradient(150deg,#3f74e8,#9cc0ff)}.lap::after{content:"";display:block;height:7px;margin:0 -9px;border-radius:0 0 9px 9px;background:#8a8a8a}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.phone .stat{padding:10px 4px}.phone .stat b{font-size:17px}
+.phone .act{text-align:center;justify-items:center;padding:14px 6px;border-radius:19px}.phone .act .ico{border-radius:50%;margin-bottom:7px}
+.nav{display:grid;grid-template-columns:repeat(4,1fr);background:var(--bar);border-top:1px solid var(--line);padding:9px 8px 14px}
+.nav button{display:grid;justify-items:center;gap:3px;font-size:13px;font-weight:500;color:var(--mute)}.nav span{padding:5px 17px;border-radius:99px;display:grid}
+.nav [aria-selected=true]{color:var(--ink);font-weight:600}.nav [aria-selected=true] span{background:var(--tint);color:var(--pri)}
+.foot{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:14px;font-size:14px;font-weight:500;color:var(--mute);text-align:center}
+.foot i{width:64px;height:3px;flex:none;background:repeating-linear-gradient(90deg,var(--pri) 0 10px,transparent 10px 18px)}
+.over{position:absolute;inset:0;z-index:3;display:grid;place-content:center;justify-items:center;gap:10px;text-align:center;padding:24px;background:var(--win);color:var(--ink)}
+.over svg{width:44px;height:44px}
+.pair{z-index:4;grid-template-columns:minmax(0,380px);gap:12px;overflow-y:auto}.pair p{max-width:36ch}
+#macPair{top:67px}#phPair{top:42px}.window.pairing .body,.window.pairing .search{visibility:hidden}
+.pair .ico{width:58px;height:58px;border-radius:50%}.pair .ico svg{width:27px;height:27px}
+.pair h3{font-size:23px}.phone .pair h3{font-size:21px}.pair .row{justify-content:center;margin-top:8px}.phone .pair .btn{width:100%}.phone .pair .row{width:100%;flex-direction:column}
+.pair svg.qr{width:216px;height:216px;background:#fff;border:1px solid var(--line);border-radius:20px;padding:15px;margin:6px 0}
+.code{font-size:46px;letter-spacing:.04em;padding:14px 26px;border-radius:20px;background:var(--card);border:1px solid var(--line);font-variant-numeric:tabular-nums;margin:6px 0;white-space:nowrap}.phone .code{font-size:38px;padding:14px 20px}
+.finder{width:226px;height:226px;border-radius:26px;background:#1c1c1c;border:3px solid var(--pri);display:grid;place-items:center;position:relative;overflow:hidden;margin:6px 0}
+.finder svg.qr{width:150px;height:150px;padding:10px;border-radius:12px;margin:0;border:0}
+.finder::after{content:"";position:absolute;left:14px;right:14px;height:3px;border-radius:9px;background:#8ab0ff;top:20px;animation:scan 1.6s ease-in-out infinite alternate}@keyframes scan{to{top:200px}}
+.spin{width:44px;height:44px;border-radius:50%;border:4px solid var(--tint);border-top-color:var(--pri);animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(1turn)}}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);font-weight:500;padding:11px 20px;border-radius:99px;z-index:9;max-width:90vw;text-align:center}
+.notes{padding-top:72px;display:grid;gap:18px}.intro{max-width:62ch;font-size:16px}
+.four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}.four .card{display:grid;gap:8px;align-content:start;background:var(--win)}
+.wide{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px}.wide>.card,.big{background:var(--win);padding:26px}
+.swatches{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px;margin-top:18px}
+.swatch{min-height:124px;border-radius:18px;padding:14px;display:grid;align-content:end;text-align:left;font-size:13px;border:1px solid var(--line)}.swatch b{font-size:15px}
+.type{display:grid;grid-template-columns:104px minmax(0,1fr);gap:0 12px;margin-top:10px}.type>*{padding:13px 0;border-top:1px solid var(--line);align-content:center}.type>:nth-child(-n+2){border:0}
+.vs{width:100%;border-collapse:collapse;margin-top:12px}.vs td,.vs th{text-align:left;padding:14px 14px 14px 0;border-top:1px solid var(--line);width:50%;vertical-align:top}.vs tr:first-child th{border:0}.vs td:first-child,.vs th:first-child{color:var(--mute)}.vs th:last-child{color:var(--pri)}
+footer{margin-top:44px;padding-top:20px;border-top:1px solid var(--line)}
+@media(max-width:1020px){.screen{height:780px}.stage{grid-template-columns:minmax(0,1fr)}#phoneCol{width:min(330px,100%);margin:auto}.window{min-height:0}.window.pairing{height:600px}.four{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:800px){.hero,.wide{grid-template-columns:minmax(0,1fr)}.hero{padding-top:34px}}
+@media(max-width:600px){.page{padding-inline:16px}.stage{padding:18px 12px;border-radius:26px}.body{padding:12px}.stats,.acts,.photos{grid-template-columns:repeat(2,minmax(0,1fr))}.two,.four{grid-template-columns:minmax(0,1fr)}.menubar .m,kbd,.foot i{display:none}.tabs button{padding:0 14px}.head{flex-wrap:wrap}.swatches{grid-template-columns:repeat(2,minmax(0,1fr))}.type{grid-template-columns:72px minmax(0,1fr)}.seg button{padding:0 13px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="page">
+<header class="row sp head">
+  <div class="row"><div class="logo" data-i="logo"></div><div><div class="disp" style="font-size:22px">Nearlane</div><div class="mute sm">UI concept, sample data</div></div></div>
+  <div class="row"><div class="seg" id="view" role="group" aria-label="Show"><button data-v="both" aria-pressed="true">Both</button><button data-v="mac" aria-pressed="false">Mac</button><button data-v="phone" aria-pressed="false">Android</button></div><button class="round" id="theme" aria-label="Switch between light and dark"></button></div>
+</header>
+<section class="hero">
+  <div><h1>Your Android,<br>at home on <u>your Mac.</u></h1>
+    <div class="row wrap" style="gap:9px;margin-top:22px"><span class="pill"><i class="dot"></i>Connected on home Wi-Fi</span><span class="pill"><span data-i="shield" style="display:grid"></span>No account, no cloud</span><span class="pill"><span data-i="bolt" style="display:grid"></span>12 ms local lane</span></div></div>
+  <div><p class="mute" style="font-size:17px">One private lane between the two devices you already own. Notifications, clipboard, files and photos, designed like a calm Mac utility.</p>
+    <div class="try"><h3 style="font-size:17px">Try the prototype</h3><p class="mute"><b style="color:var(--ink)">Send a file</b> on the Mac and watch it land on the phone.</p><p class="mute"><b style="color:var(--ink)">Ring phone</b> from the Mac, or <b style="color:var(--ink)">Lock Mac</b> from Android.</p><p class="mute">Reply to, mute or dismiss a notification.</p><button class="btn p" data-a="startpair" style="justify-self:start;margin-top:8px">Try pairing from scratch</button></div></div>
+</section>
+<main class="stage" id="stage" data-view="both">
+  <section id="macCol" aria-label="Mac app"><p class="cap">macOS app, SwiftUI</p>
+    <div class="menubar"><b>Nearlane</b><span class="mute m">File</span><span class="mute m">Edit</span><span class="mute m">View</span><span class="chip ok" id="chip" style="margin-left:auto"><span data-i="phone" style="display:grid"></span><span id="chipText">82%</span></span><span class="mute" style="white-space:nowrap">Tue 14:04</span></div>
+    <div class="window"><div class="title"><div class="lights" aria-hidden="true"><i></i><i></i><i></i></div><b>Nearlane</b><label class="search"><span data-i="search" style="display:grid"></span><input id="q" type="search" placeholder="Search photos, files, clipboard" aria-label="Search photos, files and clipboard" autocomplete="off"><kbd>⌘K</kbd></label></div>
+      <div class="body"><div class="tabs" id="tabs" role="tablist" aria-label="Mac sections"></div><div id="mac" style="display:grid;gap:14px"></div></div><div id="lock" class="over" hidden></div><div id="macPair" class="over pair" hidden></div></div>
+  </section>
+  <section id="phoneCol" aria-label="Android app"><p class="cap">Android companion, Compose</p>
+    <div class="phone" id="phone"><div class="screen"><div class="status"><span>14:04</span><span class="row" style="gap:7px"><span data-i="wifi" style="display:grid"></span><span data-i="batt" style="display:grid"></span></span></div>
+      <div class="scr" id="scr" tabindex="0" aria-label="Phone screen"></div><div class="nav" id="nav" role="tablist" aria-label="Phone sections"></div><div id="ringing" class="over" hidden></div><div id="phPair" class="over pair" hidden></div></div></div>
+  </section>
+  <div class="foot"><span>Mac</span><i></i><span>encrypted local lane, no relay, no account</span><i></i><span>Android</span></div>
+</main>
+<section class="notes">
+  <h2>Calm on the surface,<br>serious underneath.</h2>
+  <p class="mute intro">Link to Windows treats your phone like an inbox to process. Nearlane treats it like a device that is simply present. Presence first, actions second, settings last.</p>
+  <div class="four" id="notes"></div>
+  <div class="wide">
+    <div class="card"><h3>Colour tokens</h3><p class="mute">Plain white or dark, plus three colours with one job each. Tap a swatch to copy its hex.</p><div class="swatches" id="swatches"></div></div>
+    <div class="card"><h3>Type scale</h3><p class="mute">Bricolage Grotesque for voice, SF Pro and Roboto for interface text.</p>
+      <div class="type"><span class="mute sm">Display, 40</span><span class="disp" style="font-size:36px">At home on your Mac</span><span class="mute sm">Title, 20</span><span class="disp" style="font-size:20px">My Android is nearby</span><span class="mute sm">Body, 14</span><span style="font-size:14px">Reply from the Mac where Android allows it.</span><span class="mute sm">Caption, 13</span><span class="sm mute">Connected, home Wi-Fi, 12 ms</span></div></div>
+    <div class="card"><h3>Component rules</h3><p class="mute">The small decisions that keep it feeling like one product.</p><div id="rules" style="margin-top:8px"></div></div>
+    <div class="card"><h3>Scope for daily use</h3><p class="mute">Built for one user first. Open source later only if it earns it.</p><div class="row wrap" id="scope" style="gap:9px;margin:18px 0"></div><p class="mute">If it is not useful on a normal Tuesday, it does not ship in v1. Screen mirroring is the flashiest feature and the swampiest, so it waits.</p></div>
+  </div>
+  <div class="card big"><h3>What we are not copying</h3><table class="vs" id="vs"><tr><th>Link to Windows</th><th>Nearlane</th></tr></table></div>
+</section>
+<footer class="row wrap mute"><b style="color:var(--ink)">Nearlane</b><span>Mac app in SwiftUI, Android companion in Jetpack Compose, encrypted local lane over Wi-Fi.</span></footer>
+</div>
+<div id="toast" role="status" hidden></div>
+<script>
+{
+const P={logo:'<rect x="3" y="6" width="7" height="12" rx="2"/><rect x="15" y="4" width="6" height="16" rx="2"/><path d="M10 12h5"/>',home:'<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>',bell:'<path d="M6 16V11a6 6 0 0112 0v5l2 2H4zM10 21h4"/>',folder:'<path d="M3 6h6l2 3h10v11H3z"/>',photo:'<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M4 18l6-5 4 3 3-3 4 4"/>',clip:'<rect x="5" y="5" width="14" height="16" rx="3"/><path d="M9 3h6v4H9zM9 12h6M9 16h4"/>',send:'<path d="M21 3L3 10l7 3 3 8zM10 13l5-5"/>',mirror:'<rect x="2" y="4" width="14" height="11" rx="2"/><rect x="14" y="10" width="8" height="11" rx="2"/>',shield:'<path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM9 12l2 2 4-4"/>',bolt:'<path d="M13 2L5 14h6l-1 8 9-13h-6z"/>',phone:'<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/>',mac:'<rect x="5" y="4" width="14" height="11" rx="2"/><path d="M2 19h20"/>',wifi:'<path d="M2 9a15 15 0 0120 0M5.500 13a10 10 0 0113 0M9 16.500a5 5 0 016 0M12 20h.01"/>',batt:'<rect x="2" y="7" width="17" height="10" rx="3"/><path d="M22 11v2M6 11v2M9 11v2M12 11v2"/>',search:'<circle cx="11" cy="11" r="7"/><path d="M16 16l5 5"/>',lock:'<rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 018 0v3"/>',gear:'<circle cx="12" cy="12" r="3.500"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.500 1.500M17.500 17.500L19 19M19 5l-1.500 1.500M6.500 17.500L5 19"/>',moon:'<path d="M20 14.500A8 8 0 119.500 4a6.500 6.500 0 0010.500 10.500z"/>',file:'<path d="M6 2h8l5 5v15H6zM14 2v5h5"/>',link:'<path d="M10 14a4 4 0 006 0l3-3a4 4 0 00-6-6l-1 1M14 10a4 4 0 00-6 0l-3 3a4 4 0 006 6l1-1"/>',down:'<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',pin:'<path d="M9 3h6l-1 7 3 3H7l3-3zM12 13v8"/>',check:'<path d="M5 12l5 5 9-10"/>'};
+const ic=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`,$=s=>document.getElementById(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+document.querySelectorAll('[data-i]').forEach(e=>e.innerHTML=ic(e.dataset.i));
+const url='https://example.com';
+let S={pair:null,unpairing:0,tab:'today',ph:'home',view:'both',q:'',locked:0,ring:0,fixed:0,draft:'',replying:0,muted:[],
+ notes:[{id:1,a:'WhatsApp',c:'#197a43',w:'2m ago',t:'Family group',x:'Dinner at 8? Bring the guitar if you are coming early.',r:1},{id:2,a:'Gmail',c:'#c23b32',w:'18m ago',t:'Build finished',x:'Nearlane lane tests passed on both devices.'},{id:3,a:'Messages',c:'#2458d3',w:'41m ago',t:'One time code',x:'Your code is ready. Tap to reveal, it will not auto sync.'},{id:4,a:'Spotify',c:'#2b7f5c',w:'1h ago',t:'New playlist ready',x:'Your Tuesday mix is here.'}],
+ files:[{n:'roomtone-hero.sketch',m:'From Mac, 4.2 MB, 10:12',to:'phone',p:100},{n:'IMG_4821.jpg',m:'From phone, 3.1 MB, 09:47',to:'Mac',p:100},{n:'nearlane-protocol.md',m:'From Mac, 18 KB, yesterday',to:'phone',p:100}],
+ clips:[{x:url,m:'Copied on Mac, 09:58',pin:1},{x:'Practice at 7, bring the Strat',m:'Copied on phone, 09:31'},{x:'lane://macbook-air, paired by QR',m:'Copied on Mac, yesterday'}],
+ sel:[],on:{auto:1,skip:1,keep:0,rec:1,share:1,sync:1,pause:0}};
+const photos=[['Old town, Dec', '#fbe3c6', '#e8a468', '#7a4a26'],['Guitar corner', '#dfe5f3', '#8296c4', '#35446e'],['Morning chai', '#d6ebf8', '#74aed0', '#275672'],['Desk, finally', '#dff0dc', '#86b981', '#33602f'],['Train window', '#f8dacd', '#d68a68', '#6f3823'],['Studio light', '#f0eaf0', '#b096ad', '#57435a'],['Lake at dusk', '#c9dbf6', '#5f88c9', '#223f73'],['New strings', '#ece7dc', '#b5a685', '#5a4e35']];
+const tabs=[['today','home','Today'],['notes','bell','Notifications'],['files','folder','Files'],['photos','photo','Photos'],['clip','clip','Clipboard']],navs=[['home','home','Home'],['files','folder','Files'],['clip','clip','Clipboard'],['set','gear','Settings']];
+const b=(act,t,c='',v='')=>`<button class="btn ${c}" data-a="${act}" data-x="${v}">${t}</button>`;
+const act=(a,i,t,s,c='',off='')=>`<button class="act" data-a="${a}" ${off&&'disabled'}><span class="ico ${c}">${ic(i)}</span><b>${t}</b><span class="mute sm">${s}</span></button>`;
+const sw=(k,t,s)=>`<div class="item"><div class="grow"><div class="b">${t}</div><div class="mute sm">${s}</div></div><button class="sw" role="switch" aria-checked="${!!S.on[k]}" aria-label="${t}" data-a="sw" data-x="${k}"></button></div>`;
+const note=(n,full)=>`<div class="item top"><span class="av" style="background:${n.c}">${n.a[0]}</span><div class="grow"><div class="sm mute"><b>${n.a}</b> ${n.w}</div><div class="b">${n.t}</div><div class="mute">${n.x}</div>${n.sent?`<div class="live b" style="margin-top:6px">You: ${esc(n.sent)}</div>`:''}${full?(S.replying===n.id?`<form class="reply" data-x="${n.id}"><input id="reply" aria-label="Reply to ${n.t}" placeholder="Reply" value="${esc(S.draft)}" autocomplete="off"><button class="btn p">Send</button></form>`:`<div class="row wrap" style="gap:8px;margin-top:10px">${n.r?b('reply','Reply','p',n.id):''}${b('dismiss','Dismiss','',n.id)}${b('mute','Mute '+n.a,'',n.a)}</div>`):''}</div></div>`;
+const file=f=>`<div class="item"><span class="ico">${ic('file')}</span><div class="grow"><div class="b cut">${esc(f.n)}</div><div class="mute sm">${esc(f.m)}</div>${f.p<100?`<div class="meter" style="background:var(--line)"><i style="width:${f.p}%;background:var(--pri)"></i></div>`:''}</div><span class="chip ${f.p<100?'':'ok'}">${f.p<100?f.p+'%':ic('check')+'To '+f.to}</span></div>`;
+const clip=(c,i)=>`<div class="item"><span class="ico">${ic(c.x.startsWith('http')?'link':'clip')}</span><div class="grow"><div class="cut">${esc(c.x)}</div><div class="mute sm">${esc(c.m)}</div></div><button class="ico ${c.pin?'':'off'}" data-a="pin" data-x="${i}" aria-pressed="${!!c.pin}" aria-label="Pin">${ic('pin')}</button></div>`;
+const lane=`<div class="lane"><span class="ico">${ic('mac')}</span><i></i><span class="ico">${ic('phone')}</span></div>`;
+const pic=(p,i)=>`<button class="photo" data-a="pick" data-x="${i}" aria-pressed="${S.sel.includes(i)}"><svg class="pic" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path fill="${p[1]}" d="M0 0h100v100H0z"/><circle cx="${28+i*7%45}" cy="27" r="11" fill="#fff" opacity=".75"/><path fill="${p[2]}" d="M0 70L32 40 55 64 74 46 100 72V100H0z"/><path fill="${p[3]}" d="M0 84L28 65 52 82 76 66 100 82V100H0z"/></svg><span>${p[0]}</span>${S.sel.includes(i)?`<i class="tick">${ic('check')}</i>`:''}</button>`;
+const V={
+today:()=>`<div class="device"><div class="row wrap sp"><div><h3 style="font-size:28px">My Android</h3><div class="row mute" style="gap:8px;margin-top:4px"><i class="dot"></i>Connected, home Wi-Fi, just now</div></div><div style="text-align:right"><div class="disp" style="font-size:34px">82%</div><div class="mute sm">battery, not charging</div></div></div><div class="stats"><div class="stat"><div class="row">${ic('batt')}Battery</div><b>82%</b><div class="meter"><i style="width:82%;background:var(--ok)"></i></div></div><div class="stat"><div class="row">${ic('folder')}Storage</div><b>74 GB</b>of 128 GB<div class="meter"><i style="width:58%"></i></div></div><div class="stat"><div class="row">${ic('wifi')}Network</div><b>Excellent</b>12 ms to this Mac</div><div class="stat"><div class="row">${ic('bell')}Waiting</div><b>${S.notes.length}</b>notifications</div></div></div>
+<div class="acts">${act('send','send','Send file','Straight to Downloads')}${act('goclip','clip','Clipboard','Synced both ways','ok')}${act('ring','bell','Ring phone','Even on silent','warm')}${act('','mirror','Mirror','Later, after the daily basics','off',1)}</div>
+<div class="two"><div class="card"><div class="row sp"><h3>Needs you</h3><button class="link" data-a="gonotes">See all</button></div><p class="mute sm">Only the apps you allowed. Everything else stays on the phone.</p>${S.notes.slice(0,2).map(n=>note(n)).join('')||'<p class="mute" style="padding:20px 0">All caught up.</p>'}</div>
+<div style="display:grid;gap:14px"><div class="card"><h3>Clipboard lane</h3>${lane}<p class="cut">Latest: ${esc(S.clips[0].x)}</p><div class="row wrap" style="gap:8px;margin-top:12px">${b('copy','Copy on Mac','p')}${b('goclip','History')}</div></div><div class="drop" data-drop><span class="ico">${ic('down')}</span><b>Drop shelf</b><span class="mute sm">Drop files here and they appear on your phone.</span></div></div></div>`,
+notes:()=>`<div class="card"><div class="row sp"><h3>Notifications</h3>${S.notes.length?'<button class="link" data-a="clear">Clear all</button>':''}</div><p class="mute">Reply from the Mac where Android allows it. Dismissing here dismisses on the phone too.</p>${S.notes.map(n=>note(n,1)).join('')||'<p class="mute" style="padding:28px 0">All caught up. New ones appear here as they arrive.</p>'}</div>`,
+files:()=>`<div class="drop" data-drop><span class="ico">${ic('send')}</span><h3>Drop to send to My Android</h3><span class="mute">Local Wi-Fi transfer. Resumes if the phone walks away and comes back.</span><div class="row wrap" style="gap:8px;margin-top:10px;justify-content:center">${b('send','Send a demo file','p')}${b('gophotos','Browse photos')}</div></div><div class="card"><h3>Recent transfers</h3><p class="mute">Both directions, one history.</p>${S.files.map(file).join('')}</div>`,
+photos:()=>`<div class="card"><h3>Recent on phone</h3><p class="mute">Thumbnails first, full size only when you ask. Tap to select.</p><div class="photos">${photos.map(pic).join('')}</div><div class="row wrap sp"><span class="mute">${S.sel.length?S.sel.length+' selected':'Nothing selected'}</span><div class="row" style="gap:8px"><button class="btn" data-a="unpick" ${S.sel.length?'':'disabled'}>Clear</button><button class="btn p" data-a="getphotos" ${S.sel.length?'':'disabled'}>Copy to Mac</button></div></div></div>`,
+clip:()=>`<div class="card"><h3>Clipboard lane</h3><p class="mute">Copy here, paste there. History stays on your devices, never in a cloud.</p>${lane}<div class="row wrap" style="gap:8px;margin-bottom:6px">${b('copy','Copy something on Mac','p')}${b('copylink','Copy a link')}</div>${S.clips.map(clip).join('')}</div><div class="card"><h3>Clipboard rules</h3>${sw('auto','Auto sync','New copies travel on their own')}${sw('skip','Skip passwords and codes','One time codes need a tap before they travel')}${sw('keep','Keep history for 7 days','Older entries delete themselves')}</div>`,
+search:()=>{const q=S.q.toLowerCase(),h=t=>t.toLowerCase().includes(q),f=S.files.filter(x=>h(x.n)),c=S.clips.map((x,i)=>[x,i]).filter(x=>h(x[0].x)),p=photos.map((x,i)=>[x,i]).filter(x=>h(x[0][0]));return `<div class="card"><h3>Results for “${esc(S.q)}”</h3>${f.map(file).join('')}${c.map(x=>clip(...x)).join('')}${p.length?`<div class="photos">${p.map(x=>pic(...x)).join('')}</div>`:''}${f.length+c.length+p.length?'':'<p class="mute" style="padding:20px 0">Nothing matches. Try part of a file name.</p>'}</div>`}};
+const perm=(i,t,ok)=>`<div class="row" style="padding:7px 0;gap:10px">${ic(i)}<span class="grow">${t}</span>${ok?'<span class="chip ok">On</span>':b('fix','Fix','w')}</div>`;
+const pclip=()=>`<div class="card"><div class="row" style="gap:9px">${ic('clip')}<h3>Clipboard</h3></div><p class="mute cut" style="margin:8px 0 12px">${esc(S.clips[0].x)}</p><button class="btn p" data-a="pcopy" style="width:100%">Copy on phone, paste on Mac</button></div>`;
+const H={
+home:()=>`<div class="device"><div class="lap"><i></i></div><h3 style="font-size:23px">MacBook Air</h3><div class="row mute" style="gap:8px;justify-content:center;margin:3px 0 14px"><i class="dot"></i>${S.locked?'Locked':'Connected'}, home Wi-Fi</div><div class="three"><div class="stat"><b>96%</b>Battery</div><div class="stat"><b>12 ms</b>Lane</div><div class="stat"><b>Strong</b>Signal</div></div></div>
+<div class="three">${act('lock','lock',S.locked?'Unlock':'Lock Mac','Step away','warm')}${act('psend','send','Send file','To the Mac')}${act('','mirror','Mirror','Later','off',1)}</div>
+<div class="card"><div class="row sp"><h3>Recent</h3><button class="link" data-a="pfiles">See more</button></div>${S.files.slice(0,2).map(f=>`<div class="item"><span class="ico">${ic('file')}</span><div class="grow"><div class="b cut">${esc(f.n)}</div><div class="mute sm">${f.p<100?'Arriving, '+f.p+'%':f.to==='phone'?'Received from Mac':'Sent to Mac'}</div></div></div>`).join('')}</div>${pclip()}
+<div class="card"><div class="row" style="gap:9px;margin-bottom:6px">${ic('shield')}<h3>Permission health</h3></div>${perm('bell','Notifications',1)}${perm('wifi','Nearby devices',1)}${perm('batt','Battery unrestricted',S.fixed)}${S.fixed?'':'<p class="mute sm">So Android does not quietly stop the lane in the background.</p>'}</div>`,
+files:()=>`<div class="card"><h3>Files on the lane</h3>${S.files.map(f=>`<div class="item"><span class="ico">${ic('file')}</span><div class="grow"><div class="b cut">${esc(f.n)}</div><div class="mute sm">${f.p<100?f.p+'%':f.to==='phone'?'Received from Mac':'Sent to Mac'}</div></div></div>`).join('')}</div><button class="btn p" data-a="psend">Send a file to the Mac</button>`,
+clip:()=>pclip()+`<div class="card"><h3>History</h3>${S.clips.map(c=>`<div class="item"><div class="grow"><div class="cut">${esc(c.x)}</div><div class="mute sm">${esc(c.m)}</div></div></div>`).join('')}</div>`,
+set:()=>`<div class="card"><h3>Lane settings</h3>${sw('rec','Auto reconnect','Rejoin on home Wi-Fi')}${sw('share','Share notifications','Allowed apps only')}${sw('sync','Clipboard sync','Both directions')}${sw('pause','Pause on mobile data','Local lane only, by design')}</div><div class="card"><h3>Paired Mac</h3><div class="item"><span class="ico ok">${ic('mac')}</span><div class="grow"><div class="b">MacBook Air</div><div class="mute sm">Connected, home Wi-Fi</div></div></div>${S.unpairing?`<p class="mute sm" style="margin-bottom:10px">Both devices forget each other. You'll need to scan a new code to connect again.</p><div class="row" style="gap:8px">${b('unpairno','Cancel')}${b('unpair','Unpair','w')}</div>`:b('unpairask','Unpair')}</div>`};
+// Pairing: one-time QR, then the same code confirmed on both devices. Mirrors docs/pairing.md.
+let run=0,ends=0,qrTimer;
+const qr=(()=>{const n=25;let x=7,d='';const inF=(r,c)=>[[0,0],[0,18],[18,0]].some(([a,e])=>r>=a-1&&r<=a+7&&c>=e-1&&c<=e+7);
+ for(let i=0;i<n;i++)for(let j=0;j<n;j++){x=(x*1103515245+12345)%2147483648;if(!inF(i,j)&&(x>>16)%2)d+=`M${j} ${i}h1v1h-1z`}
+ for(const[a,e]of[[0,0],[0,18],[18,0]])d+=`M${e} ${a}h7v7h-7zM${e+1} ${a+1}v5h5v-5zM${e+2} ${a+2}h3v3h-3z`;
+ return `<svg class="qr" viewBox="0 0 25 25" shape-rendering="crispEdges" role="img" aria-label="Sample pairing QR code"><path fill="#171717" d="${d}"/></svg>`})();
+const badge=(i,c='')=>`<span class="ico ${c}">${ic(i)}</span>`,btns=(...x)=>`<div class="row wrap" style="gap:9px">${x.join('')}</div>`;
+const code=()=>`<div class="disp code">${S.pair.code}</div>`;
+const left=()=>{const t=Math.max(0,Math.ceil((ends-Date.now())/1000));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')};
+const MP={start:()=>badge('link')+'<h3>Pair your Android phone</h3><p class="mute">Open Nearlane on the phone, on the same Wi-Fi, and scan the code this Mac shows. No account, nothing leaves your network.</p>'+btns(b('showqr','Pair a phone','p')),
+ qr:()=>'<h3>Scan with Nearlane on your phone</h3>'+qr+'<p class="mute">Works once. Expires in <span id="left" style="font-variant-numeric:tabular-nums"></span>.</p>'+btns(b('mcancel','Cancel'),b('copypair','Copy link')),
+ code:()=>'<h3>Does My Android show this code?</h3>'+code()+(S.pair.mok?'<p class="b" role="status">Now confirm on the phone.</p>':'')+'<p class="mute">If the codes differ, cancel. Someone else may be trying to connect.</p>'+btns(b('mcancel','Cancel'),S.pair.mok?'':b('mok','Codes match','p')),
+ done:()=>badge('check','ok')+'<h3>Paired with My Android</h3><p class="mute">The two reconnect on their own whenever they share your Wi-Fi.</p>'+btns(b('mdone','Done','p')),
+ fail:()=>badge('phone','warm')+`<h3>Not paired</h3><p class="mute">${S.pair.mwhy} Nothing was saved.</p>`+btns(b('mcancel','Close'),b('showqr','Show new code','p'))};
+const PP={start:()=>badge('mac')+'<h3>Pair with your Mac</h3><p class="mute">On your Mac, open Nearlane and choose Pair a phone. Then scan the code it shows.</p>'+btns(b('scan','Scan pairing code','p')),
+ scan:()=>`<h3>Point at the code</h3><div class="finder">${S.pair.mac==='qr'?qr:''}</div><p class="mute">${S.pair.mac==='qr'?'Found it. Hold still.':'Choose Pair a phone on your Mac to show it.'}</p>`+btns(b('pcancel','Cancel')),
+ connecting:()=>'<i class="spin"></i><h3>Connecting to MacBook Air</h3>'+btns(b('pcancel','Cancel')),
+ code:()=>'<h3>Does MacBook Air show this code?</h3>'+code()+(S.pair.pok?'<p class="b" role="status">Now confirm on the Mac.</p>':'')+'<p class="mute">If the codes differ, cancel.</p>'+btns(S.pair.pok?'':b('pok','Codes match','p'),b('pcancel','Cancel')),
+ done:()=>badge('check','ok')+'<h3>Paired with MacBook Air</h3><p class="mute">Files, clipboard and notifications now share one lane.</p>'+btns(b('pdone','Done','p')),
+ fail:()=>badge('mac','warm')+`<h3>Not paired</h3><p class="mute">${S.pair.pwhy} Nothing was saved.</p>`+btns(b('scan','Scan again','p'),b('pcancel','Close'))};
+function tryScan(){const me=++run,P=S.pair;if(P.ph!=='scan'||P.mac!=='qr')return;
+ setTimeout(()=>{if(me!==run)return;P.ph='connecting';draw();setTimeout(()=>{if(me!==run)return;clearInterval(qrTimer);const c=String(Math.floor(Math.random()*1e6)).padStart(6,'0');Object.assign(P,{code:c.slice(0,3)+' '+c.slice(3),mac:'code',ph:'code',mok:0,pok:0});draw()},1100)},1900)}
+const bothOk=()=>{const P=S.pair;if(P.mok&&P.pok){P.mac=P.ph='done';toast('Paired on both devices')}};
+const leave=k=>{S.pair[k]='off';if(S.pair.mac==='off'&&S.pair.ph==='off')S.pair=null};
+const put=(id,k,V)=>{const e=$(id),on=S.pair&&S.pair[k]!=='off',h=on?V[S.pair[k]]():'';e.hidden=!on;if(e._h!==h){e._h=h;e.innerHTML=h}};
+function draw(){
+ $('tabs').innerHTML=tabs.map(t=>`<button role="tab" aria-selected="${S.tab===t[0]&&!S.q}" data-a="tab" data-x="${t[0]}">${ic(t[1])}${t[2]}${t[0]==='notes'&&S.notes.length?`<span class="n">${S.notes.length}</span>`:''}</button>`).join('');
+ $('mac').innerHTML=S.q?V.search():V[S.tab]();
+ $('scr').innerHTML=`<div class="row"><div class="logo" data-l>${ic('logo')}</div><div class="grow"><div class="disp" style="font-size:20px">Nearlane</div><div class="mute sm">One lane, two devices</div></div></div>`+H[S.ph]();
+ $('nav').innerHTML=navs.map(t=>`<button role="tab" aria-selected="${S.ph===t[0]}" data-a="nav" data-x="${t[0]}"><span>${ic(t[1])}</span>${t[2]}</button>`).join('');
+ $('lock').hidden=!S.locked;$('lock').innerHTML=ic('lock')+'<h3>Locked from your phone</h3><p>Unlock from Android, or here.</p>'+b('lock','Unlock','p');
+ $('ringing').hidden=!S.ring;$('ringing').innerHTML=ic('bell')+'<h3>Ringing</h3><p>Your Mac is looking for this phone.</p>'+b('stop','Found it','p');
+ put('macPair','mac',MP);put('phPair','ph',PP);if($('left'))$('left').textContent=left();
+ const linked=!S.pair||S.pair.mac==='off'||S.pair.mac==='done';$('chip').className='chip '+(linked?'ok':'warm');document.querySelector('.window').classList.toggle('pairing',!!S.pair&&S.pair.mac!=='off');$('chipText').textContent=linked?'82%':'Not paired';
+ for(const e of document.querySelectorAll('.window,.screen')){const o=[...e.children].some(c=>c.matches('.over')&&!c.hidden);for(const c of e.children)if(!c.matches('.over'))c.inert=o}
+ $('phone').classList.toggle('ring',!!S.ring);$('stage').dataset.view=S.view;
+ document.querySelectorAll('#view button').forEach(e=>e.setAttribute('aria-pressed',e.dataset.v===S.view));
+}
+let tt;const toast=t=>{$('toast').textContent=t;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,2600)};
+function send(n,to,size){const f={n,m:`From ${to==='phone'?'Mac':'phone'}, ${size}, just now`,to,p:4};S.files.unshift(f);draw();const t=setInterval(()=>{f.p=Math.min(100,f.p+16);if(f.p===100){clearInterval(t);toast(`${n} landed on the ${to}`)}
+ const typing=document.activeElement?.id==='reply';if(!typing)draw()},260)}
+const copy=(x,m)=>{S.clips=[{x,m},...S.clips.filter(c=>c.x!==x)];draw()};
+const lines=['Practice moved to 7:30','Set list: three new ones','Pick up strings on the way'];let li=0;
+const A={startpair:()=>{run++;clearInterval(qrTimer);Object.assign(S,{pair:{mac:'start',ph:'start'},unpairing:0,locked:0,ring:0,view:'both',ph:'home',tab:'today'});$('stage').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})},
+ unpairask:()=>S.unpairing=1,unpairno:()=>S.unpairing=0,unpair:()=>{A.startpair();toast('Unpaired on both devices')},
+ showqr:()=>{S.pair.mac='qr';ends=Date.now()+120000;clearInterval(qrTimer);qrTimer=setInterval(()=>{if(!S.pair||S.pair.mac!=='qr')return clearInterval(qrTimer);if(Date.now()>=ends&&S.pair.ph!=='connecting'){run++;clearInterval(qrTimer);S.pair.mac='fail';S.pair.mwhy='The code expired.';draw()}else if($('left'))$('left').textContent=left()},1000);tryScan()},
+ scan:()=>{S.pair.ph='scan';tryScan()},mok:()=>{S.pair.mok=1;bothOk()},pok:()=>{S.pair.pok=1;bothOk()},mdone:()=>leave('mac'),pdone:()=>leave('ph'),
+ mcancel:()=>{run++;clearInterval(qrTimer);const P=S.pair;if(P.ph==='connecting'||P.ph==='code'){P.ph='fail';P.pwhy='The Mac cancelled.'}P.mac='start'},
+ pcancel:()=>{run++;const P=S.pair;if(P.mac==='code'){P.mac='fail';P.mwhy='The phone cancelled.'}P.ph='start'},
+ copypair:()=>{const l='nearlane://pair?v=1&sample=1';navigator.clipboard.writeText(l).then(()=>toast('Sample link copied'),()=>toast('Copy blocked here'))},
+ tab:x=>{S.tab=x;S.q='';$('q').value=''},nav:x=>{S.ph=x;$('scr').scrollTop=0},gonotes:()=>S.tab='notes',goclip:()=>S.tab='clip',gophotos:()=>S.tab='photos',pfiles:()=>S.ph='files',
+ send:()=>send('tuesday-setlist.pdf','phone','1.4 MB'),psend:()=>send('voice-memo.m4a','Mac','2.6 MB'),ring:()=>{S.ring=1;toast('Ringing My Android')},stop:()=>{S.ring=0;toast('Phone found')},
+ lock:()=>{S.locked=!S.locked;toast(S.locked?'Mac locked from Android':'Mac unlocked')},fix:()=>{S.fixed=1;toast('Battery set to unrestricted')},sw:x=>S.on[x]=!S.on[x],
+ reply:x=>{S.replying=+x;S.draft=''},dismiss:x=>{S.notes=S.notes.filter(n=>n.id!=x);toast('Dismissed on both devices')},mute:x=>{S.notes=S.notes.filter(n=>n.a!==x);toast(x+' muted')},clear:()=>{S.notes=[];toast('Cleared on both devices')},
+ pin:x=>S.clips[x].pin=!S.clips[x].pin,copy:()=>{copy(lines[li++%3],'Copied on Mac, just now');toast('On both clipboards')},copylink:()=>{copy(url,'Copied on Mac, just now');toast('Link on both clipboards')},pcopy:()=>{copy('Lyrics idea, verse two','Copied on phone, just now');toast('Ready to paste on the Mac')},
+ pick:x=>{x=+x;S.sel=S.sel.includes(x)?S.sel.filter(i=>i!==x):[...S.sel,x]},unpick:()=>S.sel=[],getphotos:()=>{const n=S.sel.length;S.sel=[];send(n>1?n+' photos':photos[0][0]+'.jpg','Mac',n*3+' MB')}};
+document.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(!t||!A[t.dataset.a])return;const k=[t.dataset.a,t.dataset.x],box=t.closest('.pair')?.id;A[k[0]](k[1]);draw();
+ if(k[0]==='startpair'||k[0]==='unpair'){document.querySelector('#macPair button')?.focus({preventScroll:true});return}
+ if(box&&!t.isConnected){document.querySelector('#'+box+' .btn.p,#'+box+' .btn')?.focus({preventScroll:true});return}
+
+ if(k[0]==='reply')$('reply')?.focus();else[...document.querySelectorAll(`[data-a="${k[0]}"]`)].find(n=>(n.dataset.x||'')===(k[1]||''))?.focus({preventScroll:true})});
+document.addEventListener('submit',e=>{e.preventDefault();const v=$('reply').value.trim(),n=S.notes.find(n=>n.id==e.target.dataset.x);if(!v||!n)return;n.sent=v;S.replying=0;S.draft='';draw();toast('Reply sent through '+n.a)});
+document.addEventListener('input',e=>{if(e.target.id==='q'){S.q=e.target.value.trim();draw()}if(e.target.id==='reply')S.draft=e.target.value});
+document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();$('q').focus()}if(e.key==='Escape'&&S.replying){S.replying=0;draw()}});
+const zone=e=>e.target.closest?.('[data-drop]');
+document.addEventListener('dragover',e=>{e.preventDefault();zone(e)?.classList.add('over')});document.addEventListener('dragleave',e=>zone(e)?.classList.remove('over'));
+document.addEventListener('drop',e=>{e.preventDefault();const f=e.dataTransfer?.files[0];zone(e)?.classList.remove('over');if(zone(e)&&f)send(f.name,'phone',Math.max(1,Math.round(f.size/1024))+' KB')});
+$('view').onclick=e=>{if(e.target.dataset.v){S.view=e.target.dataset.v;draw()}};
+const root=document.documentElement;
+// The viewer owns data-theme on <html>, so the page's own choice lives on <body> instead.
+const setTheme=m=>{document.body.style.setProperty('color-scheme',m,'important');$('theme').innerHTML=ic(m==='dark'?'sun':'moon');$('theme').setAttribute('aria-label',m==='dark'?'Switch to light theme':'Switch to dark theme')};
+const isDark=()=>getComputedStyle(document.body).color==='rgb(245, 245, 245)';
+$('theme').onclick=()=>{const m=isDark()?'light':'dark';setTheme(m);try{localStorage.setItem('nearlane-theme',m)}catch{}};
+let saved;try{saved=localStorage.getItem('nearlane-theme')}catch{}
+if(saved==='dark'||saved==='light')setTheme(saved);else $('theme').innerHTML=ic(isDark()?'sun':'moon');
+$('notes').innerHTML=[['phone','Presence first','The connected device is the hero, with battery, storage and lane quality at a glance. You should never wonder if it is working.'],['link','One lane','Files, clipboard, links and notifications all travel the same visible lane. One mental model for everything that moves.'],['bell','Calm by default','Only allowed apps interrupt you. Mute, dismiss and quiet hours are one tap, and dismissing syncs everywhere.'],['mac','Native on both sides','SwiftUI manners on the Mac, Material You manners on Android, one shared brand. No web view pretending to be an app.']].map(n=>`<div class="card"><span class="ico">${ic(n[0])}</span><h3>${n[1]}</h3><p class="mute">${n[2]}</p></div>`).join('');
+$('swatches').innerHTML=[['Lane Blue','#2458D3','actions, links','#fff'],['Live Green','#197A43','connected, done, on','#fff'],['Alert Orange','#B0470F','ring, lock, fix','#fff'],['White','#FFFFFF','light background','#171717'],['Night','#111111','dark background','#f5f5f5'],['Graphite','#262626','dark cards','#f5f5f5']].map(c=>`<button class="swatch" data-hex="${c[1]}" style="background:${c[1]};color:${c[3]}"><b>${c[0]}</b><span>${c[1]}</span><span>${c[2]}</span></button>`).join('');
+$('swatches').onclick=async e=>{const h=e.target.closest('[data-hex]')?.dataset.hex;if(!h)return;try{await navigator.clipboard.writeText(h);toast(h+' copied')}catch{toast('Copy blocked here. The hex is '+h)}};
+$('rules').innerHTML=[['Cards are 20 to 28px radius.','One soft shadow, hairline borders. Nothing floats without a reason.'],['One job per colour.','Blue is something you can do. Green is connected or done. Orange needs you.'],['Every action confirms on both devices.','Send on the Mac, see it land on the phone. No silent success.'],['Permission health is a feature.','Show what Android might kill, offer the fix inline.'],['Menu bar is the real home.','The window is for browsing. Daily life happens in the popover.']].map(r=>`<div class="item top"><span class="live">${ic('check')}</span><p class="mute"><b style="color:var(--ink)">${r[0]}</b> ${r[1]}</p></div>`).join('');
+$('scope').innerHTML=['QR pairing','Notifications and reply','Clipboard both ways','File transfer','Recent photos','Ring and lock','Menu bar status'].map(x=>`<span class="pill"><i class="dot"></i>${x}</span>`).join('')+['Mirror, later','SMS and calls, later','Internet relay, maybe never','Accounts, never'].map(x=>`<span class="pill off">${x}</span>`).join('');
+$('vs').innerHTML+=[['A stock laptop photo and a device name floating in empty blue space','A live device card: battery, storage, network quality, what is waiting'],['Three grey boxes: Lock, Send, Cast, with no state or feedback','Actions that confirm on the other device when they land'],['A dense notification column that is basically the whole product','Today view first. Notifications are one tab, filtered to apps you chose'],['Recent items with mystery ellipsis menus','One transfer history with direction, progress and resume'],['Windows blue everywhere, account required, cloud by default','White or dark, three quiet colours, local first, no account at all']].map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
+const hot=window.claude?.hot,start=d=>{if(d?.tab){S={...S,...d,ring:0,pair:d.pair?{mac:'start',ph:'start'}:null};S.files.forEach(f=>f.p=100);$('q').value=S.q}draw()};
+hot?.snapshot?.(()=>S);hot?.ready?hot.ready(start):start(hot?.data);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,30 @@
+# Build output
+.build/
+build/
+.gradle/
+.kotlin/
+.swiftpm/
+DerivedData/
+*.apk
+*.aab
+*.app
+
+# Editors and this machine
+.DS_Store
+.idea/
+.vscode/
+*.iml
+local.properties
+.claude/settings.local.json
+
+# Signing. None of this may ever be committed: see docs/releasing.md
+*.jks
+*.keystore
+*.p12
+*.p8
+*.cer
+*.certSigningRequest
+*.provisionprofile
+*.mobileprovision
+.env
+.env.*

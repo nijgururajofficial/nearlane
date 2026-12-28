@@ -1,0 +1,35 @@
+name: Something doesn't work
+description: Report a problem with either app
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This page is public. Please leave out pairing codes, message text and anything else private.
+        For a security problem, use **Report a vulnerability** on the Security tab instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to make it happen again
+  - type: input
+    id: mac
+    attributes:
+      label: Mac and macOS version
+      placeholder: MacBook Air M3, macOS 26.2
+    validations: { required: true }
+  - type: input
+    id: phone
+    attributes:
+      label: Phone and Android version
+      placeholder: Pixel 9, Android 16
+    validations: { required: true }
+  - type: textarea
+    id: log
+    attributes:
+      label: Debug log (optional)
+      description: Export it from Settings in either app. It holds times, numbers and fixed words, never your messages, clipboard or file names. It does name your phone's model.

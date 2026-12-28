@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources><string name="app_name">Nearlane</string><string name="send_to_mac">Send to Mac</string>
+<string name="control_label">Nearlane control</string>
+<string name="control_description">Lets your paired Mac tap, swipe and type on this phone, only while it is showing this phone\'s screen. Nothing on the screen is stored or sent anywhere else.</string></resources>

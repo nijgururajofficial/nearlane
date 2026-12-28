@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Nearlane privacy</title>
+<meta name="description" content="What Nearlane sends between your phone and your Mac, what each keeps, and what it never does.">
+<link rel="stylesheet" href="style.css">
+<style>
+article{max-width:820px;margin:auto;padding-block:24px 72px}
+article h1{font-size:clamp(32px,5vw,48px)}
+article h2{font-size:clamp(23px,3vw,29px);margin-top:52px}
+article p,article ul{margin-top:14px}
+article ul{padding-left:1.2em}article li+li{margin-top:9px}
+.lead{font-size:20px;line-height:1.5}
+dl{margin-top:18px;border-top:1px solid var(--line)}
+dl div{display:grid;grid-template-columns:170px minmax(0,1fr);gap:6px 24px;padding:16px 0;border-bottom:1px solid var(--line)}
+dt{font-weight:650}
+.know{background:var(--warmtint);border-radius:20px;padding:22px 24px;margin-top:52px}.know h2{margin-top:0}
+@media(max-width:600px){dl div{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<header><a href="index.html">Nearlane</a></header>
+<article>
+<h1>What Nearlane does with your data</h1>
+<p class="lead">Everything goes straight from your phone to your Mac, or back, over your own network. We never receive any of it, because Nearlane has no servers, no accounts and no analytics.</p>
+
+<h2>What travels between your devices</h2>
+<p>Only to a device you paired yourself, and always encrypted.</p>
+<dl>
+<div><dt>Notifications</dt><dd>The app's name and icon, the title, the text and its buttons. Only while connected, and never from apps you mute. Work profile notifications stay on the phone.</dd></div>
+<div><dt>Clipboard</dt><dd>Text you copy on the Mac goes to the phone automatically. Text you copy on the phone goes to the Mac when you open Nearlane within two minutes, or tap Send Clipboard. You can pause this on either device.</dd></div>
+<div><dt>Files, links and text</dt><dd>Only the ones you choose to send.</dd></div>
+<div><dt>Photos</dt><dd>Small previews of recent photos when you open Photos on the Mac, and originals when you save or drag one. Off until you allow it on the phone.</dd></div>
+<div><dt>Camera and screen</dt><dd>Live pictures from the phone's camera, or everything on its screen, in a window on the Mac. Only after you agree on the phone each time, and only until you stop it. There is no sound, and neither device saves any of it. If you turn on the phone as a webcam, other Mac apps that you allow to use cameras can see the camera too, but never the screen.</dd></div>
+<div><dt>Phone status</dt><dd>Battery, free storage, signal strength, whether Bluetooth is on, your carrier's name, the sound mode, whether the screen is on, the model and the Android version.</dd></div>
+<div><dt>App list</dt><dd>Names and icons of the phone's apps, when you open Choose Apps on the Mac.</dd></div>
+<div><dt>Wallpaper</dt><dd>A small copy of each device's wallpaper. You can turn this off on either device.</dd></div>
+<div><dt>Device names</dt><dd>So you can tell your devices apart.</dd></div>
+</dl>
+
+<h2>What each device keeps</h2>
+<ul>
+<li><b>Notifications:</b> the Mac app keeps the latest 200 in memory and forgets them when it quits. macOS keeps its own copy of any still in Notification Center, which Nearlane clears the next time it opens.</li>
+<li><b>Clipboard, links and photo previews:</b> in memory only. The clipboard itself belongs to macOS and Android.</li>
+<li><b>Files:</b> saved where you'd expect, in the folder you choose on the Mac and in Downloads, Nearlane on the phone. They are yours to delete.</li>
+<li><b>Pairing:</b> each device's own key, and the paired device's name, key and when it last connected. The phone also keeps the Mac's latest network addresses.</li>
+<li><b>Your settings:</b> including the names of apps you mute. A picture you choose as the wallpaper is kept as a small copy on the phone until you stop using it.</li>
+<li><b>A debug log:</b> described below.</li>
+</ul>
+<p>Unpairing removes the other device's key and name. If your Mac is out of reach, the phone keeps them until it can tell the Mac. Deleting the phone app deletes everything it kept, apart from files you received.</p>
+
+<h2>The debug log</h2>
+<p>Both apps note when they connected, for how long, and what went wrong, so you can send a useful report. The log can hold only times, numbers and fixed words from Nearlane's own code. It never contains notification text, clipboard text, file names, file contents, photos, device names or network addresses.</p>
+<p>It stays on your device. It leaves only if you export it and send it to someone. The exported file starts with your phone's or Mac's system version, and on the phone also its model.</p>
+
+<h2>Hiding things on screen</h2>
+<p>While the Mac is locked, its notifications show only the app's name, unless you change that. Privacy mode hides the text all the time, for when others can see your screen.</p>
+
+<h2>Permissions</h2>
+<p>You can say no to any of these and the rest still works.</p>
+<dl>
+<div><dt>Camera</dt><dd>Scans the pairing code, and shows the camera on your Mac when you agree to it. No pictures are kept.</dd></div>
+<div><dt>Screen capture</dt><dd>Android asks each time you mirror the screen, and shows that it is running.</dd></div>
+<div><dt>Accessibility</dt><dd>Optional. Lets your Mac tap, swipe and type on the phone, only while it shows the phone's screen. What you type goes only to the phone, and neither device saves it.</dd></div>
+<div><dt>Notification access</dt><dd>Reads notifications, and dismisses or answers them when you do so on the Mac. Android also needs it for changing the sound mode and Do Not Disturb.</dd></div>
+<div><dt>Notifications</dt><dd>Shows the connection, links from your Mac, and a Stop button while the phone rings.</dd></div>
+<div><dt>Photos</dt><dd>Shows recent photos on the Mac.</dd></div>
+<div><dt>All files access</dt><dd>Only if you want the Mac to follow your phone's wallpaper. It is a broad permission, so it is off unless you turn it on, and Nearlane uses it for nothing else.</dd></div>
+<div><dt>Internet</dt><dd>Android requires this for any network connection, even a local one. Nearlane connects only to your Mac.</dd></div>
+</dl>
+
+<section class="know">
+<h2>Worth knowing</h2>
+<ul>
+<li>Nearlane skips copies that password managers mark as private. A password copied from an app that doesn't mark it looks like any other text and is sent.</li>
+<li>Others on your network can see that a Mac runs Nearlane, but not its name or anything you send.</li>
+<li>Someone with access to your unlocked Mac can see your phone's notifications there. Unpair a device you lose.</li>
+<li>This is a beta. Nobody independent has reviewed its security yet.</li>
+</ul>
+</section>
+</article>
+<footer><span>Nearlane beta. This page describes version 0.1.0.</span></footer>
+</body>
+</html>
