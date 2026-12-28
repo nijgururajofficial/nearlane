@@ -1,6 +1,7 @@
 package app.nearlane.android
 
 import android.Manifest
+import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.Context
 import android.content.pm.PackageManager
@@ -14,6 +15,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import android.util.Size
+import androidx.core.os.bundleOf
 import app.nearlane.core.FileSource
 import app.nearlane.core.PhotoInfo
 import app.nearlane.core.PhotoLibrary
@@ -80,9 +82,13 @@ class PhonePhotos(private val context: Context) : PhotoLibrary {
             MediaStore.Images.Media.WIDTH, MediaStore.Images.Media.HEIGHT, MediaStore.Images.Media.SIZE, MediaStore.Images.Media.MIME_TYPE,
         )
         val order = "${MediaStore.Images.Media.DATE_ADDED} DESC, ${MediaStore.Images.Media._ID} DESC"
-        return resolver.query(from, columns, null, null, order)?.use { row ->
+        // Android 10 knows no limit here, but takes one as part of the order. Later versions refuse that.
+        val rows = if (Build.VERSION.SDK_INT >= 30) resolver.query(from, columns, bundleOf(
+            ContentResolver.QUERY_ARG_SQL_SORT_ORDER to order, ContentResolver.QUERY_ARG_LIMIT to limit, ContentResolver.QUERY_ARG_OFFSET to offset,
+        ), null) else resolver.query(from, columns, null, null, "$order LIMIT $limit OFFSET $offset")
+        return rows?.use { row ->
             buildList {
-                if (row.moveToPosition(offset)) do {
+                if (row.moveToFirst()) do {
                     add(PhotoInfo(
                         id = row.getLong(0).toString(), name = row.getString(1) ?: "Photo.jpg",
                         // Screenshots and downloads often have no date taken.
@@ -98,7 +104,7 @@ class PhonePhotos(private val context: Context) : PhotoLibrary {
         val uri = uri(id) ?: return null
         val bitmap = try {
             // Android keeps small ones ready.
-            if (maxPixels <= 512) resolver.loadThumbnail(uri, Size(maxPixels, maxPixels), null) else decode(uri, maxPixels)
+            if (maxPixels <= 512) thumbnail(uri, maxPixels) else decode(uri, maxPixels)
         } catch (_: IOException) { return null } catch (_: SecurityException) { return null } catch (_: OutOfMemoryError) { return null }
         for (quality in listOf(85, 70, 50, 30)) {
             val out = ByteArrayOutputStream()
@@ -106,6 +112,10 @@ class PhonePhotos(private val context: Context) : PhotoLibrary {
         }
         return null
     }
+
+    /** Android can't make one for some formats and for pictures it has not looked at yet. */
+    private fun thumbnail(uri: Uri, maxPixels: Int): Bitmap =
+        try { resolver.loadThumbnail(uri, Size(maxPixels, maxPixels), null) } catch (_: IOException) { decode(uri, maxPixels) }
 
     private fun decode(uri: Uri, maxPixels: Int): Bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, uri)) { decoder, info, _ ->
         val scale = minOf(1f, maxPixels.toFloat() / maxOf(info.size.width, info.size.height))

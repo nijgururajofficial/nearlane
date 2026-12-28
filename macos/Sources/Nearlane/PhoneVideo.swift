@@ -168,22 +168,23 @@ final class VideoScreen: @unchecked Sendable {
     private var reader = H264Reader()
     private var shown: (size: CGSize, turns: Int)?
     private var asked = Date.distantPast
+    private let gate = FrameGate()
     /// Size as compressed and quarter turns, for the layout. Main thread only.
     @MainActor private(set) var picture: (size: CGSize, turns: Int)?
 
     init() { layer.videoGravity = .resize }
 
     func show(_ frame: VideoFrame) {
+        guard gate.enter(keyframe: frame.keyframe) else { return queue.async { self.askForKeyframe() } }
         queue.async { [self] in
+            defer { gate.leave() }
             let renderer = layer.sampleBufferRenderer
             if renderer.status == .failed || renderer.requiresFlushToResumeDecoding {
                 renderer.flush()
                 if !frame.keyframe { reader.reset() }
             }
             guard let sample = reader.sample(frame), let size = reader.size else {
-                // The phone needs a moment to answer, so don't ask for every picture.
-                if Date().timeIntervalSince(asked) > 1 { asked = Date(); onLost?() }
-                return
+                return askForKeyframe()
             }
             renderer.enqueue(sample)
             guard shown?.size != size || shown?.turns != frame.turns else { return }
@@ -192,6 +193,11 @@ final class VideoScreen: @unchecked Sendable {
             onSize?(turns % 2 == 0 ? size : CGSize(width: size.height, height: size.width))
             DispatchQueue.main.async { MainActor.assumeIsolated { self.picture = (size, turns); self.onLayout?() } }
         }
+    }
+
+    /// The phone needs a moment to answer, so don't ask for every picture.
+    private func askForKeyframe() {
+        if Date().timeIntervalSince(asked) > 1 { asked = Date(); onLost?() }
     }
 
     func clear() {

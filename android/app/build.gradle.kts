@@ -15,7 +15,9 @@ android {
         versionCode = 1
         versionName = "0.1.0"
     }
-    // The key for public builds stays outside the project. See docs/releasing.md. Without it, release builds are unsigned.
+    // Not shrunk: it saves little here, and code that is found by name, such as the messages, would need rules to survive it.
+    buildTypes.getByName("release") { isMinifyEnabled = false }
+    // The key for public builds stays outside the project. See docs/releasing.md.
     val keystore = System.getenv("NEARLANE_KEYSTORE")
     if (!keystore.isNullOrEmpty()) {
         signingConfigs.create("release") {
@@ -25,6 +27,11 @@ android {
             keyPassword = System.getenv("NEARLANE_KEYSTORE_PASSWORD")
         }
         buildTypes.getByName("release") { signingConfig = signingConfigs.getByName("release") }
+    } else if (!providers.gradleProperty("unsignedRelease").isPresent) {
+        // Phones refuse an unsigned app, so don't let one look like a finished release.
+        tasks.matching { it.name == "packageRelease" }.configureEach {
+            doFirst { throw GradleException("No signing key. Set NEARLANE_KEYSTORE as in docs/releasing.md, or add -PunsignedRelease to only check that it builds.") }
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

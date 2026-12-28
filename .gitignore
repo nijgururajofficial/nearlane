@@ -8,6 +8,9 @@ DerivedData/
 *.apk
 *.aab
 *.app
+*.dmg
+*.zip
+*.log
 
 # Editors and this machine
 .DS_Store
@@ -23,6 +26,11 @@ local.properties
 *.p12
 *.p8
 *.cer
+*.key
+*.pem
+*.der
+key.properties
+google-services.json
 *.certSigningRequest
 *.provisionprofile
 *.mobileprovision

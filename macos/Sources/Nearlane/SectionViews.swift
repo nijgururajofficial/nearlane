@@ -48,7 +48,7 @@ struct TransferRow: View {
                 if transfer.isRunning { ProgressView(value: transfer.fraction).accessibilityLabel("Progress of \(transfer.name)") }
             }
             Spacer()
-            if transfer.isRunning {
+            if transfer.isRunning || transfer.interrupted {
                 Button("Cancel") { files.cancel(transfer) }.accessibilityLabel("Cancel \(transfer.name)")
             } else if transfer.canRetry {
                 Button("Try Again") { files.retry(transfer) }.accessibilityLabel("Try \(transfer.name) again")
@@ -63,6 +63,7 @@ struct TransferRow: View {
 
 struct PhotosView: View {
     @EnvironmentObject private var files: PhoneFiles
+    @EnvironmentObject private var tools: PhoneTools
     let phone: HostSnapshot.Device
     @State private var picked: Set<String> = []
     @State private var preview: PhotoInfo?
@@ -78,6 +79,9 @@ struct PhotosView: View {
     @ViewBuilder private var content: some View {
         if !phone.connected {
             EmptyNote(symbol: "photo", title: "Your phone isn't connected", detail: "Its recent photos show here when it is back on your Wi-Fi.").card()
+        } else if tools.status[phone.id]?.allows(.photos) == false {
+            EmptyNote(symbol: "photo", title: "Photos are turned off on your phone",
+                      detail: "To see them here, open Nearlane on the phone, tap Settings, then What your Mac may do.").card()
         } else if let album = files.albums[phone.id] {
             if album.access == "none" {
                 EmptyNote(symbol: "photo", title: "Allow photos on your phone",

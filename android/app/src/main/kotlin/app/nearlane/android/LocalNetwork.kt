@@ -89,58 +89,102 @@ class LocalNetwork(context: Context) : LocalLink {
     }
 }
 
-/** Finds Macs through the platform's Bonjour support. Results are hints: TLS pinning decides who is trusted. */
+/**
+ * Finds Macs through the platform's Bonjour support. Results are hints: TLS pinning decides who is trusted.
+ * Android can refuse to start or stop answering without a word, so whoever wants results calls [restart] now and then.
+ */
 @Suppress("DEPRECATION") // resolveService is the only resolver on API 29 to 33 and still works above.
-class Discovery(context: Context, private val log: EventLog, private val onFound: (String, Endpoint) -> Unit) {
+class Discovery(
+    context: Context, private val log: EventLog, private val onFound: (String, Endpoint) -> Unit, private val onLost: (String) -> Unit,
+) {
     private val nsd = context.getSystemService(NsdManager::class.java)
-    private val waiting = ArrayDeque<NsdServiceInfo>()
-    private var resolving = false
+    private val waiting = LinkedHashMap<String, NsdServiceInfo>()
+    /** The one being resolved. An answer to an earlier one must not start the next. */
+    private var resolving: Any? = null
     private var listener: NsdManager.DiscoveryListener? = null
+    private var wanted = false
+    /** Android refused to look the last time it was asked. */
+    @Volatile var failing = false
+        private set
 
     @Synchronized fun start() {
+        wanted = true
         if (listener != null) return
-        listener = Listener().also { nsd.discoverServices(Protocol.SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, it) }
+        val new = Listener()
+        listener = new
+        // It throws when an app has asked for too much, and on some phones when Wi-Fi is just coming up.
+        try { nsd.discoverServices(Protocol.SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, new) } catch (e: RuntimeException) {
+            log.add(Event.DISCOVERY_FAILED, Key.ERROR of e)
+            failing = true
+            listener = null
+        }
     }
 
-    @Synchronized fun stop() {
+    @Synchronized fun stop() { wanted = false; end() }
+
+    private fun end() {
         listener?.let { try { nsd.stopServiceDiscovery(it) } catch (_: IllegalArgumentException) { /* never started */ } }
         listener = null
         waiting.clear()
+        // Android sometimes never answers. Without this, nothing would be resolved again.
+        resolving = null
     }
 
-    /** Asks the network again. Android otherwise keeps the address it found first. */
-    @Synchronized fun restart() { if (listener != null) { stop(); start() } }
+    /** Asks the network again, also after a failure. Android otherwise keeps the address it found first. */
+    @Synchronized fun restart() { if (wanted) { end(); start() } }
 
     /** Older Android versions can only resolve one service at a time. */
     @Synchronized private fun resolveNext() {
-        if (resolving) return
-        val service = waiting.removeFirstOrNull() ?: return
-        resolving = true
-        nsd.resolveService(service, object : NsdManager.ResolveListener {
-            override fun onServiceResolved(info: NsdServiceInfo) {
-                val addresses = if (Build.VERSION.SDK_INT >= 34) info.hostAddresses else listOfNotNull(info.host)
-                addresses.firstOrNull { it is Inet4Address }?.hostAddress?.let { onFound(info.serviceName, Endpoint(it, info.port)) }
-                done()
-            }
-            override fun onResolveFailed(info: NsdServiceInfo, error: Int) { log.add(Event.DISCOVERY_FAILED, Key.CODE of error); done() }
-        })
+        if (resolving != null) return
+        val name = waiting.keys.firstOrNull() ?: return
+        val service = waiting.remove(name) ?: return
+        val mine = Any()
+        resolving = mine
+        try {
+            nsd.resolveService(service, object : NsdManager.ResolveListener {
+                override fun onServiceResolved(info: NsdServiceInfo) {
+                    val addresses = if (Build.VERSION.SDK_INT >= 34) info.hostAddresses else listOfNotNull(info.host)
+                    addresses.firstOrNull { it is Inet4Address }?.hostAddress?.let { onFound(info.serviceName, Endpoint(it, info.port)) }
+                    done(mine)
+                }
+                override fun onResolveFailed(info: NsdServiceInfo, error: Int) { log.add(Event.DISCOVERY_FAILED, Key.CODE of error); done(mine) }
+            })
+        } catch (e: RuntimeException) {
+            log.add(Event.DISCOVERY_FAILED, Key.ERROR of e)
+            resolving = null
+        }
     }
 
-    @Synchronized private fun done() { resolving = false; resolveNext() }
+    @Synchronized private fun done(one: Any) { if (resolving === one) { resolving = null; resolveNext() } }
 
     private inner class Listener : NsdManager.DiscoveryListener {
+        private fun isCurrent() = synchronized(this@Discovery) { listener === this }
+
         override fun onServiceFound(info: NsdServiceInfo) {
-            if (!info.serviceName.startsWith("Nearlane-")) return
-            synchronized(this@Discovery) { waiting.addLast(info) }
+            if (!info.serviceName.startsWith("Nearlane-") || !isCurrent()) return
+            synchronized(this@Discovery) {
+                // Anyone on the network can announce any number of these.
+                if (waiting.size >= MAX_WAITING) waiting.remove(waiting.keys.first())
+                waiting[info.serviceName] = info
+            }
             resolveNext()
         }
-        override fun onServiceLost(info: NsdServiceInfo) = Unit
-        override fun onDiscoveryStarted(type: String) = Unit
-        override fun onDiscoveryStopped(type: String) = Unit
+        override fun onServiceLost(info: NsdServiceInfo) {
+            if (!isCurrent()) return
+            synchronized(this@Discovery) { waiting.remove(info.serviceName) }
+            onLost(info.serviceName)
+        }
+        override fun onDiscoveryStarted(type: String) { failing = false }
+        override fun onDiscoveryStopped(type: String) {
+            // Not our doing, so the next restart begins afresh.
+            synchronized(this@Discovery) { if (listener === this) { listener = null; failing = true } }
+        }
         override fun onStartDiscoveryFailed(type: String, error: Int) {
             log.add(Event.DISCOVERY_FAILED, Key.CODE of error)
-            synchronized(this@Discovery) { if (listener === this) listener = null }
+            synchronized(this@Discovery) { if (listener === this) { listener = null; failing = true } }
         }
         override fun onStopDiscoveryFailed(type: String, error: Int) = Unit
     }
+
+    private companion object { const val MAX_WAITING = 16 }
 }

@@ -9,6 +9,7 @@ import app.nearlane.core.EventLog
 import app.nearlane.core.FileRelay
 import app.nearlane.core.LinkManager
 import app.nearlane.core.NotificationRelay
+import app.nearlane.core.Permits
 import app.nearlane.core.PhoneActions
 import app.nearlane.core.PhotoRelay
 import app.nearlane.core.TextStorage
@@ -19,6 +20,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -36,6 +38,7 @@ class NearlaneApplication : Application() {
     lateinit var link: LinkManager private set
     lateinit var notifications: NotificationRelay private set
     lateinit var access: NotificationAccess private set
+    lateinit var permits: Permits private set
     lateinit var tools: ToolRelay private set
     lateinit var clipboard: PhoneClipboard private set
     lateinit var received: ReceivedTexts private set
@@ -61,7 +64,8 @@ class NearlaneApplication : Application() {
         notifications = NotificationRelay(PreferencesStorage(this, "muted"), apps)
         access = NotificationAccess(this, log) { notifications.setAccess(false) }
         val identity = IdentityStore.loadOrCreate()
-        tools = ToolRelay(identity.fingerprint.value, PreferencesStorage(this, "clipboard"))
+        permits = Permits(PreferencesStorage(this, "permits"))
+        tools = ToolRelay(identity.fingerprint.value, PreferencesStorage(this, "clipboard"), permits)
         clipboard = PhoneClipboard(this, tools)
         received = ReceivedTexts(this)
         ringer = Ringer(this) { tools.ringingChanged(false) }
@@ -88,8 +92,10 @@ class NearlaneApplication : Application() {
             scope, identity, PreferencesStorage(this, "trust"), deviceName(), BuildConfig.VERSION_NAME,
             features = listOf(notifications, tools, wallpapers, files, photoRelay, videoRelay),
             network = network, log = log, sleep = retry::sleep,
-            newSocket = { network.current?.socketFactory?.createSocket() ?: Socket() },
+            newSocket = { network.current?.socketFactory?.createSocket() ?: Socket() }, permits = permits,
         )
+        // The Mac shows what is switched off, and looks again when photos come back.
+        scope.launch { permits.blocked.drop(1).collect { tools.permitsChanged(); photoRelay.changed() } }
         setup = Setup(this, files, scope)
         // Pairing just succeeded, so bring up the service that keeps the connection alive.
         scope.launch {

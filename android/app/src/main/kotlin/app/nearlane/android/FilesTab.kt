@@ -63,7 +63,7 @@ private fun TransferRow(transfer: Transfer) {
     Quiet(TransferNotices.describe(context, transfer))
     if (transfer.isRunning) LinearProgressIndicator({ transfer.fraction }, Modifier.fillMaxWidth())
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (transfer.isRunning) Pill("Cancel", { files.cancel(transfer.id) }) else {
+        if (transfer.isRunning || transfer.interrupted) Pill("Cancel", { files.cancel(transfer.id) }) else {
             if (transfer.canRetry) Pill("Try Again", { files.retry(transfer.id) })
             if (transfer.state == TransferState.DONE) TransferNotices.openIntent(transfer)?.let { open ->
                 Pill("Open", {

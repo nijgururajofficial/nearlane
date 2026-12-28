@@ -179,6 +179,7 @@ class PhoneClipboard(private val context: Context, private val relay: ToolRelay)
             SendResult.SENT, SendResult.UNCHANGED -> sent
             SendResult.PAUSED -> "Not sent. Clipboard sync is paused on your Mac."
             SendResult.NOT_CONNECTED -> "Not sent. Your Mac didn't answer."
+            SendResult.REFUSED -> "Not sent. Your Mac didn't accept it. Try again in a moment."
             SendResult.UNSUITABLE -> "Not sent. The text is too long."
         }
     }

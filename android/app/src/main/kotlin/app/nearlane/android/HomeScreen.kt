@@ -40,6 +40,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
@@ -82,6 +83,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.nearlane.core.Link
 import app.nearlane.core.LinkState
+import app.nearlane.core.PhoneFeature
 import app.nearlane.core.TrustedMac
 import app.nearlane.core.VideoStart
 import app.nearlane.core.VideoState
@@ -142,7 +144,9 @@ private fun TabBar(selected: HomeTab, onTab: (HomeTab) -> Unit) = Column(Modifie
                 Box(Modifier.background(if (on) palette.blueTint else Color.Transparent, CircleShape).padding(horizontal = 18.dp, vertical = 5.dp)) {
                     Icon(tab.icon, null, Modifier.size(22.dp), if (on) palette.blue else palette.muted)
                 }
-                Text(tab.label, color = if (on) palette.ink else palette.muted, fontSize = 13.sp, maxLines = 1,
+                Text(tab.label, color = if (on) palette.ink else palette.muted, maxLines = 1,
+                    // Shrinks to fit when the phone's text is set very large, like Android's own tab bars.
+                    autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 13.sp, stepSize = 0.5.sp),
                     fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium)
             }
         }
@@ -357,8 +361,19 @@ private fun BatteryHealth() {
         onPauseOrDispose { }
     }
     // Some makers stop apps whatever Android's own setting says, so being stopped counts more than the setting.
-    val fine = stops == 0 && (risk == BackgroundHealth.Risk.NONE || risk == BackgroundHealth.Risk.LIMITED && checked)
-    HealthRow(LaneIcons.Battery, "Runs in the background", fine, if (stops > 0) "Interrupted" else if (risk == BackgroundHealth.Risk.FORBIDDEN) "Blocked" else "At risk")
+    val fine = stops == 0 && risk == BackgroundHealth.Risk.NONE
+    val limited = stops == 0 && risk == BackgroundHealth.Risk.LIMITED
+    HealthRow(LaneIcons.Battery, "Runs in the background", fine, when {
+        stops > 0 -> "Interrupted"
+        risk == BackgroundHealth.Risk.FORBIDDEN -> "Blocked"
+        else -> "Limited"
+    })
+    if (limited && checked && !showing) {
+        // Done was tapped, but Android still says otherwise. Stay brief, and don't call it fine.
+        Quiet("Android may still pause Nearlane while the phone sleeps. Set its battery use to Unrestricted to prevent that.")
+        Pill("Show Steps", { showing = true })
+        return
+    }
     if (fine && !showing) {
         if (guide.maker != null && !checked) Pill("${guide.maker} Battery Tips", { showing = true })
         return
@@ -435,6 +450,26 @@ private fun ColumnScope.ClipboardTab(connected: Boolean) {
 }
 
 // Settings
+
+/** Each is enforced on this phone, whatever the Mac asks for. */
+@Composable
+private fun PermitsCard() {
+    val permits = LocalContext.current.nearlane.permits
+    val blocked by permits.blocked.collectAsStateWithLifecycle()
+    @Composable fun row(feature: PhoneFeature, title: String, detail: String) =
+        SwitchRow(title, detail, feature !in blocked) { permits.set(feature, it) }
+    LaneCard {
+        CardTitle("What your Mac may do", LaneIcons.Shield)
+        row(PhoneFeature.NOTIFICATION_ACTIONS, "Use notification buttons", "Reply, and press buttons such as Mark as Read, as if you did it here.")
+        row(PhoneFeature.FILES, "Save files here", "They land in Downloads/Nearlane.")
+        row(PhoneFeature.PHOTOS, "See recent photos", "Small copies, to look through.")
+        if (PhoneFeature.PHOTOS !in blocked) row(PhoneFeature.PHOTO_ORIGINALS, "Copy original photos", "Full size, as they are on this phone.")
+        row(PhoneFeature.TEXT, "Send links and text", "They wait on this phone until you open or copy them.")
+        row(PhoneFeature.RING, "Ring this phone", "A loud sound for up to a minute, even on silent.")
+        row(PhoneFeature.SOUND, "Change the sound mode", "Sound, vibrate, silent and Do Not Disturb.")
+        Quiet("The clipboard has its own switch. The camera and screen always ask first.")
+    }
+}
 
 @Composable
 private fun WallpaperCard() {
@@ -513,6 +548,7 @@ private fun ColumnScope.SettingsTab(
         })
         Pill("Choose Apps", onApps)
     }
+    PermitsCard()
     WallpaperCard()
     LaneCard {
         CardTitle("Paired Mac")

@@ -104,8 +104,12 @@ enum class MessageType(val wire: String, val serializer: KSerializer<*>) {
 @Serializable data class Hello(
     val minVersion: Int, val maxVersion: Int, val name: String, val platform: String,
     val appVersion: String, val intent: Intent,
-)
-@Serializable data class HelloAck(val version: Int, val name: String, val platform: String, val appVersion: String)
+) {
+    override fun toString() = "Hello($intent, name hidden)"
+}
+@Serializable data class HelloAck(val version: Int, val name: String, val platform: String, val appVersion: String) {
+    override fun toString() = "HelloAck($version, name hidden)"
+}
 @Serializable data class ErrorPayload(
     val code: String, val message: String,
     /** The versions the Mac supports, with `incompatible_version`. */
@@ -114,7 +118,7 @@ enum class MessageType(val wire: String, val serializer: KSerializer<*>) {
 /** The Mac is about to stop answering. */
 @Serializable data class Bye(val reason: String) { companion object { const val SLEEP = "sleep"; const val QUIT = "quit" } }
 @Serializable data class Echo(val text: String, val sentAt: Long)
-@Serializable data class PairProof(val nonce: String, val proof: String)
+@Serializable data class PairProof(val nonce: String, val proof: String) { override fun toString() = "PairProof(hidden)" }
 @Serializable data class PairReject(val reason: String)
 
 @Serializable data class NotificationActionInfo(val id: String, val title: String, val reply: Boolean)
@@ -138,7 +142,8 @@ enum class MessageType(val wire: String, val serializer: KSerializer<*>) {
 @Serializable data class AppsMute(val packageNames: List<String>, val muted: Boolean)
 @Serializable data class IconGet(val hash: String)
 @Serializable data class IconData(val hash: String, val png: String)
-@Serializable data class ClipboardPush(val text: String, val origin: String, val hash: String) {
+/** [asked]: someone chose to send it, so it replaces the clipboard even if it was the last text that crossed. */
+@Serializable data class ClipboardPush(val text: String, val origin: String, val hash: String, val asked: Boolean? = null) {
     override fun toString() = "ClipboardPush(content hidden)"
 }
 @Serializable data class ClipboardResult(val status: String)
@@ -148,9 +153,12 @@ enum class MessageType(val wire: String, val serializer: KSerializer<*>) {
 @Serializable data class WallpaperState(val hash: String? = null, val colors: List<String> = emptyList())
 @Serializable data class WallpaperGet(val hash: String)
 @Serializable data class WallpaperData(val hash: String, val jpeg: String)
-@Serializable data class FileOffer(val transferId: String, val name: String, val size: Long, val mimeType: String)
-/** Also the payload of `file.retry`. */
-@Serializable data class FileAccept(val transferId: String)
+/** [resume]: the sender can go on from the middle. */
+@Serializable data class FileOffer(val transferId: String, val name: String, val size: Long, val mimeType: String, val resume: Boolean? = null) {
+    override fun toString() = "FileOffer($size bytes, name hidden)"
+}
+/** Also the payload of `file.retry`. [offset] is what the receiver has from an earlier attempt, and [sha256] its hash. */
+@Serializable data class FileAccept(val transferId: String, val offset: Long? = null, val sha256: String? = null)
 @Serializable data class FileStop(val transferId: String, val reason: String)
 @Serializable data class FileComplete(val transferId: String, val sha256: String)
 @Serializable data class FileResult(val transferId: String, val status: String)
@@ -158,7 +166,9 @@ enum class MessageType(val wire: String, val serializer: KSerializer<*>) {
 @Serializable data class PhotoInfo(
     val id: String, val name: String, val takenAt: Long, val width: Int, val height: Int, val size: Long,
     val mimeType: String,
-)
+) {
+    override fun toString() = "PhotoInfo($size bytes, name hidden)"
+}
 /** [access] is `all`, `limited` or `none`. */
 @Serializable data class PhotosListResult(val access: String, val photos: List<PhotoInfo>)
 @Serializable data class PhotosImage(val id: String, val maxPixels: Int)
@@ -185,7 +195,7 @@ enum class MessageType(val wire: String, val serializer: KSerializer<*>) {
 @Serializable data class VideoTouch(val phase: String, val x: Double, val y: Double) {
     companion object { const val DOWN = "down"; const val MOVE = "move"; const val UP = "up" }
 }
-@Serializable data class VideoType(val text: String)
+@Serializable data class VideoType(val text: String) { override fun toString() = "VideoType(content hidden)" }
 @Serializable data class VideoKey(val key: String) {
     companion object {
         const val BACK = "back"; const val HOME = "home"; const val RECENTS = "recents"
@@ -200,6 +210,8 @@ enum class MessageType(val wire: String, val serializer: KSerializer<*>) {
     val bluetooth: Boolean? = null, val mobile: String? = null, val carrier: String? = null, val mobileBars: Int? = null,
     /** The screen is off, so the Mac should write less often. */
     val idle: Boolean? = null,
+    /** What the Mac may not do, by [PhoneFeature]. */
+    val blocked: List<String>? = null,
 )
 /** [mode] is `sound`, `vibrate` or `silent`. */
 @Serializable data class SoundState(val mode: String, val doNotDisturb: Boolean, val canChange: Boolean)
@@ -209,6 +221,10 @@ object ErrorCode {
     const val NOT_PAIRED = "not_paired"
     const val INCOMPATIBLE_VERSION = "incompatible_version"
     const val UNSUPPORTED_TYPE = "unsupported_type"
+    const val BAD_REQUEST = "bad_request"
+    /** The person at the other device has turned this off. */
+    const val NOT_ALLOWED = "not_allowed"
+    const val BUSY = "busy"
 }
 
 @Serializable

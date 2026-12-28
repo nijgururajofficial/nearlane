@@ -49,10 +49,10 @@ private const val ANY = "application/octet-stream"
 class DownloadsStore(private val context: Context) : FileStore {
     private val resolver = context.contentResolver
 
-    override fun create(name: String, size: Long, mimeType: String): FileSink {
+    override fun create(name: String, size: Long, mimeType: String, reserved: Long): FileSink {
         val storage = context.getSystemService(StorageManager::class.java)
         val free = storage.getAllocatableBytes(storage.getUuidForPath(Environment.getExternalStorageDirectory()))
-        if (free < size + SPARE) throw NoSpaceException()
+        if (free - SPARE - reserved < size) throw NoSpaceException()
         // Hidden from other apps until it is complete. Android removes it by itself if we never get that far.
         val uri = insert(name) ?: insert("${System.currentTimeMillis()} $name") ?: throw IOException("Downloads refused the file")
         val file = try { resolver.openFileDescriptor(uri, "w") } catch (e: Exception) { resolver.delete(uri, null, null); throw e }
@@ -76,6 +76,8 @@ class DownloadsStore(private val context: Context) : FileStore {
         override fun write(bytes: ByteArray, offset: Int, length: Int) = try { out.write(bytes, offset, length) } catch (e: IOException) {
             throw if ((e.cause as? ErrnoException)?.errno == OsConstants.ENOSPC) NoSpaceException() else e
         }
+
+        override fun restart() { out.channel.truncate(0) }
 
         override fun commit(): FileSink.Saved {
             file.fileDescriptor.sync()
@@ -176,7 +178,7 @@ class TransferNotices(private val context: Context, private val files: FileRelay
     private fun show(transfers: List<Transfer>) {
         for (transfer in transfers) {
             val old = before[transfer.id]
-            if (old == null || old.state != transfer.state || transfer.state == TransferState.ACTIVE && percent(old) != percent(transfer)) post(transfer)
+            if (old == null || old.state != transfer.state || old.interrupted != transfer.interrupted || transfer.state == TransferState.ACTIVE && percent(old) != percent(transfer)) post(transfer)
         }
         (before.keys - transfers.map { it.id }.toSet()).forEach { notifications.cancel(it.toString(), ID) }
         before = transfers.associateBy { it.id }
@@ -191,7 +193,8 @@ class TransferNotices(private val context: Context, private val files: FileRelay
             NotificationChannel(PROGRESS, "Files being sent", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) },
             NotificationChannel(FINISHED, "Files sent and received", NotificationManager.IMPORTANCE_DEFAULT),
         ))
-        val builder = NotificationCompat.Builder(context, if (transfer.isRunning) PROGRESS else FINISHED).setSmallIcon(R.drawable.ic_mac)
+        val going = transfer.isRunning || transfer.interrupted
+        val builder = NotificationCompat.Builder(context, if (going) PROGRESS else FINISHED).setSmallIcon(R.drawable.ic_mac)
             .setContentTitle(transfer.name).setContentText(describe(context, transfer)).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setContentIntent(PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
             .setOnlyAlertOnce(true)
@@ -207,7 +210,9 @@ class TransferNotices(private val context: Context, private val files: FileRelay
                     builder.setContentIntent(pending).addAction(0, "Open", pending)
                 } else builder.setSilent(true).setTimeoutAfter(6_000)
             }
-            else -> builder.setAutoCancel(true).addAction(0, "Try Again", ActionReceiver.file(context, ActionReceiver.RETRY_FILE, transfer.id))
+            else -> if (transfer.interrupted) {
+                builder.setSilent(true).addAction(0, "Cancel", ActionReceiver.file(context, ActionReceiver.CANCEL_FILE, transfer.id))
+            } else builder.setAutoCancel(true).addAction(0, "Try Again", ActionReceiver.file(context, ActionReceiver.RETRY_FILE, transfer.id))
         }
         notifications.notify(tag, ID, builder.build())
     }
@@ -236,7 +241,11 @@ class TransferNotices(private val context: Context, private val files: FileRelay
                     TransferProblem.CHECKSUM -> "The file was damaged on the way"
                     TransferProblem.UNREADABLE -> "The file couldn't be read"
                     TransferProblem.GONE -> "The file is no longer available"
-                    TransferProblem.DISCONNECTED -> "The connection dropped"
+                    TransferProblem.DISCONNECTED -> if (transfer.interrupted) "The connection dropped. It continues when your Mac is back." else "The connection dropped"
+                    TransferProblem.BUSY -> "Too many files at once. Try again in a moment."
+                    TransferProblem.STALLED -> "Your Mac stopped sending"
+                    TransferProblem.TOO_LARGE -> "Too large to send"
+                    TransferProblem.NOT_ALLOWED -> "Your Mac doesn't allow this"
                     else -> if (transfer.incoming) "Couldn't save the file" else "Your Mac couldn't save the file"
                 }
             }

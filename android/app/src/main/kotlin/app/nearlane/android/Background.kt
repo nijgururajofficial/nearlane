@@ -38,8 +38,8 @@ class RetryAlarm(private val context: Context) {
         try { withTimeoutOrNull(ms) { rang.await() } } finally { waiting = null; alarms.cancel(intent) }
     }
 
-    /** Keeps the processor on long enough for one attempt. */
-    fun stayAwake() = awake.acquire(15_000)
+    /** Keeps the processor on long enough for one attempt, including a slow handshake. [sleep] lets go of it sooner. */
+    fun stayAwake() = awake.acquire(30_000)
 
     class Receiver : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {

@@ -168,6 +168,8 @@ class InteropTest : WithMacHost() {
         assertEquals("show seen", phone.next())
         assertEquals("Choosing to send works while paused", SendResult.SENT, phone.tools.sendClipboard("chosen", true))
         assertEquals("chosen", mac.await("clip"))
+        assertEquals("Someone may choose to send the same thing twice", SendResult.SENT, phone.tools.sendClipboard("chosen", true))
+        assertEquals("chosen", mac.await("clip"))
         assertEquals(SendResult.UNSUITABLE, phone.tools.sendClipboard("x".repeat(ClipboardGate.MAX_BYTES + 1), true))
         // Worst case for JSON escaping still fits in a frame.
         assertEquals(SendResult.SENT, phone.tools.share("\u0001".repeat(ClipboardGate.MAX_BYTES)))
@@ -320,5 +322,56 @@ class InteropTest : WithMacHost() {
                 assertEquals(ErrorCode.UNSUPPORTED_TYPE, it.receive(5_000).body<ErrorPayload>().code)
             }
         }
+    }
+
+    /** Text that never arrived must not count as the last text sent. */
+    @Test fun clipboardTextThatWasLostCanBeSentAgain() = runBlocking {
+        val mac = MacHost(); val phone = Phone()
+        pair(mac, phone)
+        mac.tell("pause"); mac.tell("clip now paused"); phone.next()
+        assertEquals(SendResult.PAUSED, phone.tools.sendClipboard("lost", false))
+        mac.tell("resume"); mac.tell("clip now on"); phone.next()
+        assertEquals(SendResult.SENT, phone.tools.sendClipboard("lost", false))
+        assertEquals("lost", mac.await("clip"))
+        assertEquals(SendResult.UNCHANGED, phone.tools.sendClipboard("lost", false))
+    }
+
+    @Test fun clipboardTextFromElsewhereIsRefused() = runBlocking {
+        val mac = MacHost(); val phone = Phone()
+        pair(mac, phone)
+        val saved = phone.link.state.value.trust.mac!!
+        phone.kill()
+        Channel.open(saved.endpoints.first().let { Endpoint(it.host, it.port) }, saved.pin, identity).use { raw ->
+            suspend fun next(type: MessageType): Envelope { while (true) { val m = raw.receive(10_000); if (m.knownType == type) return m } }
+            suspend fun push(text: String, origin: String): String {
+                raw.send(Envelope.of(MessageType.CLIPBOARD_PUSH, ClipboardPush(text, origin, text.toByteArray().sha())))
+                return next(MessageType.CLIPBOARD_RESULT).body<ClipboardResult>().status
+            }
+            raw.send(Envelope.of(MessageType.HELLO, Hello(1, 1, "X", "android", "test", Intent.SESSION)))
+            next(MessageType.HELLO_ACK)
+            val me = identity.fingerprint.value
+            assertEquals("done", push("mine", me))
+            assertEquals("refused", push("not mine", saved.fingerprint))
+            assertEquals("refused", push("x".repeat(ClipboardGate.MAX_BYTES + 1), me))
+            assertEquals("Too many at once", "refused", (1..25).map { push("flood $it", me) }.last())
+        }
+    }
+
+    /** Anyone on the network can connect, so what comes before a session has to be cheap. */
+    @Test fun floodsBeforeASessionAreCutOff() = runBlocking {
+        val mac = MacHost(); val phone = Phone()
+        pair(mac, phone)
+        val saved = phone.link.state.value.trust.mac!!
+        val endpoint = saved.endpoints.first().let { Endpoint(it.host, it.port) }
+        val stranger = newIdentity("stranger")
+        suspend fun flood(first: Envelope?, more: Envelope, count: Int) = Channel.open(endpoint, saved.pin, stranger).use { raw ->
+            try { first?.let { raw.send(it) }; repeat(count) { raw.send(more) } } catch (_: java.io.IOException) {}
+            // Whatever was answered, it ends with the Mac hanging up.
+            try { while (true) raw.receive(10_000) } catch (e: java.net.SocketTimeoutException) { throw AssertionError("Still open", e) } catch (_: java.io.IOException) {}
+        }
+        flood(null, Envelope.of(MessageType.PING, Empty()), 20_000)
+        flood(Envelope.of(MessageType.HELLO, Hello(1, 1, "X", "android", "test", Intent.SESSION)), Envelope.of(MessageType.PING, Empty()), 20_000)
+        flood(null, Envelope.of(MessageType.ECHO, Echo("x".repeat(100_000), 1)), 1)
+        assertTrue("The paired phone never noticed", (phone.link.echo() ?: 9_999) < 1_000)
     }
 }

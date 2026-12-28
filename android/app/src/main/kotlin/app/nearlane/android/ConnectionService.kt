@@ -36,6 +36,8 @@ class ConnectionService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private lateinit var discovery: Discovery
     private lateinit var status: PhoneStatus
+    /** Everything below [onCreate]'s first step has run, so there is something to undo. */
+    private var running = false
 
     override fun onBind(intent: Intent?) = null
 
@@ -48,12 +50,19 @@ class ConnectionService : Service() {
                 setShowBadge(false)
             },
         )
-        ServiceCompat.startForeground(this, NOTIFICATION, notification(link.state.value), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        try {
+            ServiceCompat.startForeground(this, NOTIFICATION, notification(link.state.value), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        } catch (e: RuntimeException) {
+            // Android can change its mind between allowing the service and letting it stay. Opening the app starts it again.
+            nearlane.log.add(Event.SERVICE_REFUSED, Key.ERROR of e)
+            return stopSelf()
+        }
+        running = true
 
         nearlane.background.serviceStarted()
         nearlane.log.add(Event.SERVICE_STARTED)
 
-        discovery = Discovery(this, nearlane.log, link::onDiscovered)
+        discovery = Discovery(this, nearlane.log, link::onDiscovered, link::onLost)
         nearlane.network.onChange = {
             link.onNetworkChanged()
             // Discovery sticks to the network it started on.
@@ -64,7 +73,12 @@ class ConnectionService : Service() {
             link.state.map { it.link is Link.Connected || it.trust.mac == null && it.trust.owedUnpair.isEmpty() }.distinctUntilChanged().collectLatest { found ->
                 if (found) return@collectLatest discovery.stop()
                 discovery.start()
-                while (true) { delay(5 * 60_000); discovery.restart() }
+                var since = 0
+                while (true) {
+                    delay(30_000)
+                    since += 30
+                    if (discovery.failing || since >= 5 * 60) { since = 0; discovery.restart() }
+                }
             }
         }
         status = PhoneStatus(this, nearlane.network, nearlane.tools::setStatus).also { it.start() }
@@ -72,7 +86,8 @@ class ConnectionService : Service() {
         screen(getSystemService(PowerManager::class.java).isInteractive)
         registerReceiver(screenReceiver, IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_USER_PRESENT) })
         // Signal and storage have no useful broadcast.
-        scope.launch { while (true) { delay(30_000); status.refresh() } }
+        // Nobody needs them to the minute while the phone lies in a pocket.
+        scope.launch { while (true) { delay(if (link.idle) 5 * 60_000 else 30_000); status.refresh() } }
         scope.launch { link.run() }
         scope.launch {
             var first = true
@@ -97,6 +112,7 @@ class ConnectionService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (!running) return START_NOT_STICKY
         // Opening the app comes through here. Post again in case notifications have been allowed since.
         val state = nearlane.link.state.value
         nearlane.link.nudge()
@@ -105,6 +121,7 @@ class ConnectionService : Service() {
     }
 
     override fun onDestroy() {
+        if (!running) { scope.cancel(); return super.onDestroy() }
         nearlane.background.serviceStopped()
         nearlane.log.add(Event.SERVICE_STOPPED)
         unregisterReceiver(screenReceiver)

@@ -29,7 +29,7 @@
 | Foreground service, connected device | No | Keeps the connection alive |
 | Foreground service, camera and media projection | No | Keeps the camera or mirroring running while you use other apps. Its notification has a Stop button |
 | Change network state | No | Android requires it for that service type. Nearlane does not change the network |
-| Vibrate, wake lock | No | Ring phone. The wake lock also keeps the phone awake for a file transfer, while the camera or screen is showing on the Mac, and for the few seconds of a reconnect |
+| Vibrate, wake lock | No | Ring phone. The wake lock also keeps the phone awake for a file transfer, while the camera or screen is showing on the Mac, and for up to 30 seconds of a reconnect |
 | Bluetooth (Android 10 and 11 only) | No | Shows on the Mac whether Bluetooth is on. Nearlane doesn't use Bluetooth or see your devices |
 | Start at boot | No | Reconnects after a restart |
 
@@ -37,9 +37,13 @@
 
 Android can turn it off, and so can you. Both apps then show the steps to fix it. Android 13 and later may block the switch as a "Restricted setting" for apps installed from a file: open App Info, tap the three dots, then "Allow restricted settings". If the switch is on but Android delivers nothing for 10 seconds, the phone app suggests turning it off and on.
 
+## What the Mac may do
+
+These are Nearlane's own switches, in Settings on the phone, and not Android permissions. All are on after pairing: use notification buttons, save files, see recent photos, copy original photos, send links and text, ring, and change the sound mode.
+
 ## Battery limits
 
-Phones stop background apps to save battery, and some makers go further than stock Android. On Home, "Runs in the background" reads **At risk** or **Blocked** when Android restricts Nearlane, and **Interrupted** when it stopped Nearlane in the last week. It then shows the steps for Samsung, Xiaomi, OnePlus, Oppo, Realme, Vivo and Pixel phones, or general ones.
+Phones stop background apps to save battery, and some makers go further than stock Android. On Home, "Runs in the background" reads **Limited** or **Blocked** when Android restricts Nearlane, and **Interrupted** when it stopped Nearlane in the last week. It keeps saying so until Android's setting really changes, also after you tap Done. It then shows the steps for Samsung, Xiaomi, OnePlus, Oppo, Realme, Vivo and Pixel phones, or general ones.
 
 Nearlane only explains the setting. It doesn't use the permission that shows Android's own exemption dialog (`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`), because Google Play allows that for a short list of app types and this one isn't clearly on it.
 

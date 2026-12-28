@@ -33,12 +33,16 @@ cp "$bin/Nearlane" "$app/Contents/MacOS/Nearlane"
 cp macos/Resources/Info.plist "$app/Contents/Info.plist"
 mkdir -p "$app/Contents/Resources"
 cp -R site "$app/Contents/Resources/site"
+# Goes up with every commit, so macOS can tell which of two builds is newer.
+plutil -replace CFBundleVersion -string "$(git rev-list --count HEAD 2>/dev/null || echo 1)" "$app/Contents/Info.plist"
 if [[ "$config" == debug ]]; then
   plutil -replace CFBundleIdentifier -string "$id" "$app/Contents/Info.plist"
   plutil -replace CFBundleName -string "$name" "$app/Contents/Info.plist"
 fi
 # Ad hoc by default. Set CODESIGN_IDENTITY to a real certificate to stop Keychain prompts after each rebuild.
-entitlements=()
+options=()
+# Apple's check wants a time from its server, which needs a real certificate and the internet.
+[[ "$identity" == - ]] || options=(--timestamp)
 if [[ -n "${NEARLANE_PROFILE:-}" ]]; then
   swift build --package-path macos -c "$config" --product NearlaneCameraExtension
   extension="$app/Contents/Library/SystemExtensions/$id.camera.systemextension"
@@ -63,7 +67,7 @@ if [[ -n "${NEARLANE_PROFILE:-}" ]]; then
   plutil -insert 'com\.apple\.security\.device\.camera' -bool true "$work/app.plist"
   cp "$NEARLANE_PROFILE" "$app/Contents/embedded.provisionprofile"
   codesign --force --options runtime --timestamp --entitlements "$work/camera.plist" --sign "$identity" "$extension"
-  entitlements=(--timestamp --entitlements "$work/app.plist")
+  options+=(--entitlements "$work/app.plist")
 fi
-codesign --force --options runtime ${entitlements[@]+"${entitlements[@]}"} --sign "$identity" "$app"
+codesign --force --options runtime ${options[@]+"${options[@]}"} --sign "$identity" "$app"
 echo "Built $app"

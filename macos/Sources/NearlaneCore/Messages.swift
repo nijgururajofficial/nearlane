@@ -77,6 +77,9 @@ public enum ErrorCode {
     public static let badProof = "bad_proof"
     public static let unexpectedMessage = "unexpected_message"
     public static let unsupportedType = "unsupported_type"
+    public static let badRequest = "bad_request"
+    /// The person at the other device has turned this off.
+    public static let notAllowed = "not_allowed"
 }
 public struct Echo: MessagePayload {
     public var text: String
@@ -84,6 +87,11 @@ public struct Echo: MessagePayload {
     public init(text: String, sentAt: Int64) { self.text = text; self.sentAt = sentAt }
 }
 public struct PairProof: MessagePayload { public var nonce: String, proof: String }
+extension PairProof: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    public var description: String { "PairProof(hidden)" }
+    public var debugDescription: String { description }
+    public var customMirror: Mirror { Mirror(self, children: []) }
+}
 public struct PairReject: MessagePayload { public var reason: String }
 
 // MARK: Notifications
@@ -135,7 +143,11 @@ public struct IconData: MessagePayload { public var hash: String, png: String }
 
 // MARK: Clipboard, sharing, status and ring
 
-public struct ClipboardPush: MessagePayload { public var text: String, origin: String, hash: String }
+public struct ClipboardPush: MessagePayload {
+    public var text: String, origin: String, hash: String
+    /// Someone chose to send it, so it replaces the clipboard even if it was the last text that crossed.
+    public var asked: Bool?
+}
 extension ClipboardPush: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
     public var description: String { "ClipboardPush(content hidden)" }
     public var debugDescription: String { description }
@@ -163,6 +175,15 @@ public struct DeviceStatus: MessagePayload {
     public var carrier: String?
     /// 0 to 4.
     public var mobileBars: Int?
+    /// What this Mac may not do, by `PhoneFeature`. Missing from phones that can't say.
+    public var blocked: [String]?
+}
+extension DeviceStatus {
+    public func allows(_ feature: PhoneFeature) -> Bool { blocked?.contains(feature.rawValue) != true }
+}
+/// What someone can switch off on the phone for their Mac. Raw values are wire names.
+public enum PhoneFeature: String, CaseIterable, Sendable {
+    case notificationActions = "notification_actions", files, photos, photoOriginals = "photo_originals", text, ring, sound
 }
 public enum SoundMode: String, Codable, CaseIterable, Sendable { case sound, vibrate, silent }
 public struct SoundState: MessagePayload { public var mode: SoundMode; public var doNotDisturb: Bool, canChange: Bool }
@@ -179,9 +200,15 @@ public struct FileOffer: MessagePayload {
     public var transferId: String, name: String
     public var size: Int64
     public var mimeType: String
+    /// The sender can go on from the middle.
+    public var resume: Bool?
 }
 /// Also the payload of `file.retry`.
-public struct FileAccept: MessagePayload { public var transferId: String }
+public struct FileAccept: MessagePayload {
+    public var transferId: String
+    /// What the receiver already has from an earlier attempt, and its SHA-256.
+    public var offset: Int64?, sha256: String?
+}
 public struct FileResult: MessagePayload { public var transferId: String, status: String }
 public struct FileStop: MessagePayload { public var transferId: String, reason: String }
 public struct FileComplete: MessagePayload { public var transferId: String, sha256: String }
@@ -201,6 +228,18 @@ public struct PhotosListResult: MessagePayload {
 public struct PhotosImage: MessagePayload { public var id: String, maxPixels: Int }
 public struct PhotosImageData: MessagePayload { public var id: String, jpeg: String }
 public struct PhotosGet: MessagePayload { public var id: String, transferId: String }
+
+/// File names say a lot about a person, so they stay out of strings too.
+extension FileOffer: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    public var description: String { "FileOffer(\(size) bytes, name hidden)" }
+    public var debugDescription: String { description }
+    public var customMirror: Mirror { Mirror(self, children: ["size": size]) }
+}
+extension PhotoInfo: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    public var description: String { "PhotoInfo(\(size) bytes, name hidden)" }
+    public var debugDescription: String { description }
+    public var customMirror: Mirror { Mirror(self, children: ["size": size]) }
+}
 
 // MARK: Camera and screen
 
@@ -226,6 +265,11 @@ public struct VideoTouch: MessagePayload {
     public init(_ phase: Phase, x: Double, y: Double) { self.phase = phase; self.x = x; self.y = y }
 }
 public struct VideoType: MessagePayload { public var text: String }
+extension VideoType: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    public var description: String { "VideoType(content hidden)" }
+    public var debugDescription: String { description }
+    public var customMirror: Mirror { Mirror(self, children: []) }
+}
 public struct VideoKey: MessagePayload {
     public enum Key: String, Codable, Sendable {
         case back, home, recents, enter, tab, delete, left, right, up, down

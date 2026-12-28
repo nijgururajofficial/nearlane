@@ -48,7 +48,14 @@ class PairingSecrets(private val secret: ByteArray, private val mac: Fingerprint
     }
 }
 
-data class Endpoint(val host: String, val port: Int)
+data class Endpoint(val host: String, val port: Int) {
+    /** In a range that private networks use, so never an address on the internet. */
+    val isPrivate: Boolean get() {
+        val (a, b) = host.split('.').map { it.toIntOrNull() ?: -1 }.takeIf { it.size == 4 } ?: return false
+        return a == 10 || a == 172 && b in 16..31 || a == 192 && b == 168 || a == 169 && b == 254
+    }
+    val isLoopback: Boolean get() = host.startsWith("127.")
+}
 
 /** Contents of the Mac's QR code: `nearlane://pair?v=1&fp=…&s=…&n=…&h=…&p=…` */
 class PairingPayload(val mac: Fingerprint, val secret: ByteArray, val name: String, val endpoints: List<Endpoint>) {
@@ -56,6 +63,8 @@ class PairingPayload(val mac: Fingerprint, val secret: ByteArray, val name: Stri
         data class Ok(val payload: PairingPayload) : Result
         data object NotNearlane : Result
         data object NewerVersion : Result
+        /** Its addresses are on the internet, not on a private network. */
+        data object NotLocal : Result
     }
 
     companion object {
@@ -75,8 +84,10 @@ class PairingPayload(val mac: Fingerprint, val secret: ByteArray, val name: Stri
             val secret = q["s"]?.fromBase64Url()?.takeIf { it.size == 16 } ?: return Result.NotNearlane
             val port = q["p"]?.toIntOrNull()?.takeIf { it in 1..65535 } ?: return Result.NotNearlane
             // Literal addresses only, so a hostile QR cannot trigger DNS lookups.
-            val hosts = q["h"].orEmpty().split(',').filter { it.matches(IPV4) }.take(3)
-            if (hosts.isEmpty()) return Result.NotNearlane
+            val given = q["h"].orEmpty().split(',').filter { it.matches(IPV4) }
+            if (given.isEmpty()) return Result.NotNearlane
+            val hosts = given.filter { Endpoint(it, port).isPrivate }.take(3)
+            if (hosts.isEmpty()) return Result.NotLocal
             return Result.Ok(PairingPayload(fp, secret, cleanName(q["n"].orEmpty()), hosts.map { Endpoint(it, port) }))
         }
 

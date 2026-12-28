@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import Testing
 import VideoToolbox
 @testable import NearlaneCamera
@@ -74,6 +75,24 @@ private func roundTrip<P: MessagePayload>(_: P.Type, _ message: IncomingMessage)
     }
 }
 
+/// Anyone on the network can send these before pairing. Decoding must not get slower the more of them wait.
+@Test func manySmallFramesAreQuick() throws {
+    var decoder = FrameDecoder()
+    decoder.append((0..<200_000).reduce(into: Data()) { all, _ in all.append(contentsOf: [0, 0, 0, 1, 1]) })
+    let start = ContinuousClock.now
+    var count = 0
+    while try decoder.next() != nil { count += 1 }
+    #expect(count == 200_000)
+    #expect(ContinuousClock.now - start < .seconds(5))
+}
+
+@Test func framesHaveALimitBeforeASession() throws {
+    var decoder = FrameDecoder()
+    decoder.maxLength = 10
+    decoder.append(Data([0, 0, 0, 11, 1]))
+    #expect(throws: FrameError.self) { try decoder.next() }
+}
+
 @Test func badFramesAreRejected() {
     var tooLong = FrameDecoder(); tooLong.append(Data([0xff, 0xff, 0xff, 0xff, 1]))
     #expect(throws: FrameError.self) { try tooLong.next() }
@@ -130,6 +149,23 @@ private func posted(_ key: String, _ text: String, at date: Date, silent: Bool =
     #expect(log.current("a", on: phone) != nil)
     for i in 0..<300 { _ = log.receive(posted("n\(i)", "x", at: now), from: phone, now: now) }
     #expect(log.entries.count == NotificationLog.limit)
+}
+
+@Test func theSameNotificationTwiceAlertsOnce() throws {
+    let phone = try #require(Fingerprint(Data(repeating: 1, count: 32)))
+    let now = Date()
+    var log = NotificationLog()
+    #expect(log.receive(posted("a", "hi", at: now), from: phone, now: now) == .alert)
+    #expect(log.receive(posted("b", "hi", at: now + 2), from: phone, now: now + 2) == .historyOnly)
+    #expect(log.receive(posted("c", "something else", at: now + 2), from: phone, now: now + 2) == .alert)
+    // Someone who says the same thing later means it.
+    #expect(log.receive(posted("d", "hi", at: now + 60), from: phone, now: now + 60) == .alert)
+}
+
+@Test func longNotificationsAreCutShort() {
+    let text = NotificationText(posted("k", String(repeating: "word ", count: 10_000), at: .now), hidden: false)
+    #expect(text.body.count <= 300 && text.body.hasSuffix("…"))
+    #expect(NotificationText(posted("k", "short", at: .now), hidden: false).body == "short")
 }
 
 @Test func notificationsAreGroupedWithoutRepeats() throws {
@@ -194,7 +230,14 @@ private func posted(_ key: String, _ text: String, at date: Date, silent: Bool =
     // Copying something else, then the first text again, is a real change.
     let second = phone.outgoing("other")
     let other = try #require(second)
+    #expect(phone.outgoing("other") != nil, "It has not arrived yet, so it can be sent again")
+    phone.delivered(other)
+    #expect(phone.outgoing("other") == nil)
     #expect(mac.incoming(other) == "other")
+    var asked = other; asked.asked = true
+    #expect(mac.incoming(other) == nil && mac.incoming(asked) == "other")
+    let long = String(repeating: "a", count: ClipboardGate.maxBytes + 1)
+    #expect(mac.incoming(ClipboardPush(text: long, origin: "x", hash: ClipboardGate.hash(long))) == nil)
     #expect(mac.outgoing("other") == nil)
     #expect(mac.outgoing("hello") != nil)
     var damaged = push; damaged.text = "changed"
@@ -341,4 +384,35 @@ private func part(_ flags: UInt8, _ number: UInt8, _ data: Data) -> Data { Data(
     defer { CVPixelBufferUnlockBaseAddress(webcam, .readOnly) }
     let middle = CVPixelBufferGetBaseAddress(webcam)!.assumingMemoryBound(to: UInt8.self)[540 * CVPixelBufferGetBytesPerRow(webcam) + 960 * 4]
     #expect(abs(Int(middle) - 200) < 12, "\(middle)")
+}
+
+@Test func onlyPrivateNetworksAreNearby() throws {
+    func nearby(_ host: String) -> Bool { LocalAddresses.isNearby(.hostPort(host: NWEndpoint.Host(host), port: 1)) }
+    for host in ["192.168.1.2", "10.1.2.3", "172.16.0.1", "172.31.255.1", "169.254.3.4", "127.0.0.1", "::1", "fe80::1", "fd00::1", "::ffff:192.168.1.2"] { #expect(nearby(host), "\(host)") }
+    for host in ["8.8.8.8", "172.32.0.1", "192.169.0.1", "100.64.0.1", "2001:db8::1", "::ffff:8.8.8.8", "example.com"] { #expect(!nearby(host), "\(host)") }
+}
+
+@Test func slowDecodersSkipToTheNextKeyframe() {
+    let gate = FrameGate(limit: 2)
+    #expect(gate.enter(keyframe: true) && gate.enter(keyframe: false))
+    #expect(!gate.enter(keyframe: false))
+    gate.leave(); gate.leave()
+    #expect(!gate.enter(keyframe: false), "Can't be drawn without the one that was dropped")
+    #expect(gate.enter(keyframe: true) && gate.enter(keyframe: false))
+}
+
+@Test func limitsAllowMoreLater() {
+    var limit = RateLimit(count: 2, per: 10)
+    #expect(limit.allow(at: 0) && limit.allow(at: 1) && !limit.allow(at: 9) && limit.allow(at: 10) && !limit.allow(at: 10.5))
+}
+
+@Test func secretsAndNamesStayOutOfStrings() throws {
+    let payload = PairingPayload(fingerprint: try #require(Fingerprint(Data(repeating: 1, count: 32))), secret: Data("SECRET-SECRET-16".utf8), name: "SECRET", hosts: ["10.0.0.1"], port: 1)
+    var snapshot = HostSnapshot()
+    snapshot.pairing = .showingQR(payload, expires: .now)
+    let offer = FileOffer(transferId: "x", name: "SECRET.pdf", size: 1, mimeType: "x/y")
+    var dumped = ""
+    dump(snapshot, to: &dumped); dump(offer, to: &dumped); dump(VideoType(text: "SECRET"), to: &dumped); dump(PairProof(nonce: "SECRET", proof: "SECRET"), to: &dumped)
+    dumped += "\(snapshot) \(String(reflecting: snapshot)) \(payload) \(offer) \(String(reflecting: offer))"
+    #expect(!dumped.contains("SECRET") && !dumped.contains(payload.secret.base64URL))
 }

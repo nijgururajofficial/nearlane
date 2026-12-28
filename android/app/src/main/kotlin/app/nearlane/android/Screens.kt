@@ -171,6 +171,7 @@ fun ScannerScreen(onPayload: (PairingPayload) -> Unit, onClose: () -> Unit) {
         when (val result = PairingPayload.parse(text)) {
             is PairingPayload.Result.Ok -> { done = true; onPayload(result.payload) }
             PairingPayload.Result.NewerVersion -> problem = "This code is from a newer Nearlane. Update the app on this phone."
+            PairingPayload.Result.NotLocal -> problem = "This code points to an internet address. For safety, Nearlane pairs only on a private network, such as home Wi-Fi."
             PairingPayload.Result.NotNearlane -> problem = "That isn't a Nearlane pairing code."
         }
     }

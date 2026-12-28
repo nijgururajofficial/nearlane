@@ -8,7 +8,9 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -41,6 +43,8 @@ data class Trust(val mac: TrustedMac? = null, val owedUnpair: List<TrustedMac> =
 
 /** Sends on the live connection. */
 interface Outbox {
+    /** The Mac's key, as proven when it connected. */
+    val peer: Fingerprint
     suspend operator fun invoke(message: Envelope)
     /** Sends the first [length] bytes of [body] as a binary frame. Returns once the network stack has taken them. */
     suspend fun chunk(body: ByteArray, length: Int, kind: Int = Framing.BINARY)
@@ -58,6 +62,8 @@ interface SessionFeature {
     val handles: Set<MessageType>
     /** A binary frame. The next frame is read once every feature has returned. */
     suspend fun chunk(body: ByteArray) {}
+    /** This phone and the Mac are no longer paired. Comes before the session ends, if there is one. */
+    fun forgotten() {}
 }
 
 /** Private app storage for one small text. Writes must be durable when they return. */
@@ -132,12 +138,15 @@ class LinkManager(
     /** Waits between attempts. Android needs an alarm for this, because ordinary timers stop while the phone sleeps. */
     private val sleep: suspend (Long) -> Unit = { delay(it) },
     private val versions: IntRange = Protocol.MIN_VERSION..Protocol.VERSION,
+    private val permits: Permits? = null,
 ) {
     private val _state = MutableStateFlow(LinkState(load()))
     val state: StateFlow<LinkState> = _state.asStateFlow()
 
-    /** Bonjour results by service tag. */
-    private val discovered = ConcurrentHashMap<String, Endpoint>()
+    /** Bonjour results by service tag. Anyone on the network can announce anything, so this never grows beyond [MAX_FOUND]. */
+    private val discovered = LinkedHashMap<String, Endpoint>()
+    /** Someone could pretend our Mac keeps moving, only to keep this phone busy. */
+    private val moves = RateLimit(3, 10 * 60_000)
     private val wake = Signal<Unit>(Signal.CONFLATED)
     private val echoes = ConcurrentHashMap<String, CompletableDeferred<Unit>>()
     @Volatile private var live: Channel? = null
@@ -153,6 +162,8 @@ class LinkManager(
     /** The phone's screen is off. Both sides then keep in touch less often, because each message wakes the phone. */
     @Volatile var idle = false
     private var confirmed = CompletableDeferred<Unit>()
+    /** After something unexpected. Doubles each time. */
+    private val crashDelayMs = backoffMs.first() * 5
 
     private fun load(): Trust = storage.read()?.let {
         try { Protocol.json.decodeFromString(Trust.serializer(), it) } catch (_: IllegalArgumentException) { null }
@@ -169,12 +180,33 @@ class LinkManager(
     // Discovery and network hints
 
     fun onDiscovered(serviceName: String, endpoint: Endpoint) {
+        if (!endpoint.isPrivate && !endpoint.isLoopback) return
         val tag = serviceName.removePrefix("Nearlane-").take(16)
-        val moved = discovered.put(tag, endpoint) != endpoint
-        if (_state.value.trust.mac?.pin?.serviceTag != tag) return
-        log.add(Event.MAC_FOUND, Key.STATE of (if (moved) Found.NEW_ADDRESS else Found.SAME_ADDRESS))
-        if (moved) retryNow() else nudge()
+        val trust = _state.value.trust
+        val moved = synchronized(discovered) {
+            val old = discovered.remove(tag)
+            // Ours always has a place. Among the rest, the newest matter most, because one of them may be about to pair.
+            val ours = (listOfNotNull(trust.mac) + trust.owedUnpair).map { it.pin.serviceTag }
+            val others = discovered.keys.filter { it !in ours }
+            if (tag !in ours && others.size >= MAX_FOUND) discovered.remove(others.first())
+            discovered[tag] = endpoint
+            old != endpoint
+        }
+        if (trust.mac?.pin?.serviceTag != tag) return
+        // An address already known from last time is no news either.
+        val known = !moved || trust.mac.endpoints.any { it.host == endpoint.host && it.port == endpoint.port }
+        if (live == null) log.add(Event.MAC_FOUND, Key.STATE of (if (moved) Found.NEW_ADDRESS else Found.SAME_ADDRESS))
+        when {
+            moved && moves.allow() -> retryNow()
+            known -> nudge()
+            else -> nudge(60_000)
+        }
     }
+
+    /** It said goodbye or stopped answering, so its address means nothing any more. */
+    fun onLost(serviceName: String) { synchronized(discovered) { discovered.remove(serviceName.removePrefix("Nearlane-").take(16)) } }
+
+    private fun found(mac: Fingerprint): Endpoint? = synchronized(discovered) { discovered[mac.serviceTag] }
 
     private enum class Found { NEW_ADDRESS, SAME_ADDRESS }
 
@@ -216,18 +248,35 @@ class LinkManager(
     /** The phone moved to another network, so the current socket is dead even if TCP has not noticed. */
     fun onNetworkChanged() {
         log.add(Event.NETWORK_CHANGED, Key.ONLINE of network.online)
-        discovered.clear()
+        synchronized(discovered) { discovered.clear() }
         farewell = null
         live?.close()
         retryNow()
     }
 
     private fun candidates(mac: TrustedMac): List<Endpoint> =
-        (listOfNotNull(discovered[mac.pin.serviceTag]) + mac.endpoints.map { Endpoint(it.host, it.port) }).distinct()
+        mac.endpoints.map { Endpoint(it.host, it.port) }.let { saved -> saved.take(1) + listOfNotNull(found(mac.pin)) + saved.drop(1) }.distinct()
 
     // Connection loop
 
+    /** Goes on until it is cancelled. Nothing that goes wrong in one attempt may end it, because nobody would notice. */
     suspend fun run() {
+        var crashes = 0
+        while (true) {
+            val started = System.nanoTime()
+            try { keepConnected() } catch (e: Exception) {
+                currentCoroutineContext().ensureActive()
+                // The class only. A message could quote anything.
+                log.add(Event.LINK_FAILED, Key.ERROR of e)
+            }
+            live?.close()
+            crashes = if (System.nanoTime() - started > 10 * 60_000_000_000) 1 else crashes + 1
+            setLink(if (_state.value.trust.mac == null) Link.Idle else Link.Waiting(Why.NO_ANSWER))
+            sleep((crashDelayMs shl (crashes - 1).coerceAtMost(6)).coerceAtMost(300_000))
+        }
+    }
+
+    private suspend fun keepConnected() {
         var failures = 0
         try {
             while (true) {
@@ -286,15 +335,19 @@ class LinkManager(
     /** Tries each known address until one leads to the Mac, then stays for as long as the connection lasts. */
     private suspend fun connectOnce(mac: TrustedMac): Attempt {
         val addresses = candidates(mac)
+        var left = addresses
         var refused = false
         var blocked = false
-        for (endpoint in addresses) {
-            val channel = try { Channel.open(endpoint, mac.pin, identity, newSocket) } catch (e: IOException) {
-                val text = e.message.orEmpty()
+        while (left.isNotEmpty()) {
+            val race = Channel.race(left, mac.pin, identity, newSocket)
+            for (failure in race.failures) {
+                val text = failure.message.orEmpty()
                 if ("refused" in text.lowercase()) refused = true
                 if ("EPERM" in text || "EACCES" in text) blocked = true
-                continue
             }
+            val channel = race.winner ?: break
+            val endpoint = channel.endpoint
+            left = left - endpoint
             var established = false
             var since = 0L
             try {
@@ -321,6 +374,7 @@ class LinkManager(
                         } catch (_: IOException) { channel.close() }
                     }
                     val outbox = object : Outbox {
+                        override val peer = mac.pin
                         override suspend fun invoke(message: Envelope) { channel.send(message) }
                         override suspend fun chunk(body: ByteArray, length: Int, kind: Int) = channel.sendChunk(body, length, kind)
                     }
@@ -363,7 +417,10 @@ class LinkManager(
 
     private suspend fun hello(channel: Channel, intent: Intent): HelloAck {
         channel.send(Envelope.of(MessageType.HELLO, Hello(versions.first, versions.last, deviceName, "android", appVersion, intent)))
-        return channel.expect(MessageType.HELLO_ACK).payloadOrFail()
+        val ack = channel.expect(MessageType.HELLO_ACK).payloadOrFail<HelloAck>()
+        if (ack.version !in versions) throw ProtocolException("Unexpected version")
+        channel.version = ack.version
+        return ack
     }
 
     private suspend fun Channel.expect(type: MessageType, timeoutMs: Int = 10_000): Envelope {
@@ -387,6 +444,7 @@ class LinkManager(
                 is Frame.Message -> frame.envelope
                 is Frame.Chunk -> { features.forEach { it.chunk(frame.body) }; continue }
             }
+            if (message.v != channel.version) throw ProtocolException("Unexpected version")
             when (message.knownType) {
                 MessageType.PING -> channel.send(Envelope.of(MessageType.PONG, Empty(), message.id))
                 MessageType.ECHO -> channel.send(Envelope.of(MessageType.ECHO_REPLY, message.payloadOrFail<Echo>(), message.id))
@@ -405,7 +463,7 @@ class LinkManager(
                 else -> {
                     val feature = features.firstOrNull { message.knownType in it.handles }
                     val reply = if (feature != null) {
-                        try { feature.handle(message) } catch (_: IllegalArgumentException) { throw ProtocolException("Malformed ${message.type}") }
+                        try { permits?.refusal(message) ?: feature.handle(message) } catch (_: IllegalArgumentException) { throw ProtocolException("Malformed ${message.type}") }
                     } else {
                         Envelope.of(MessageType.ERROR,
                             ErrorPayload(ErrorCode.UNSUPPORTED_TYPE, "${message.type} is not supported by this version."), message.id)
@@ -423,8 +481,9 @@ class LinkManager(
         trust.copy(mac = mac.copy(name = cleanName(ack.name), endpoints = endpoints))
     }
 
-    private fun forget(mac: TrustedMac) = saveTrust { trust ->
-        if (trust.mac?.fingerprint == mac.fingerprint) trust.copy(mac = null) else trust
+    private fun forget(mac: TrustedMac) {
+        saveTrust { trust -> if (trust.mac?.fingerprint == mac.fingerprint) trust.copy(mac = null) else trust }
+        features.forEach { it.forgotten() }
     }
 
     // Unpairing
@@ -434,29 +493,34 @@ class LinkManager(
         val mac = _state.value.trust.mac ?: return
         saveTrust { it.copy(mac = null, owedUnpair = it.owedUnpair.filter { o -> o.fingerprint != mac.fingerprint } + mac) }
         log.add(Event.UNPAIRED)
+        features.forEach { it.forgotten() }
         live?.close()
         retryNow()
     }
 
     private suspend fun deliverUnpair(mac: TrustedMac) {
-        for (endpoint in candidates(mac)) {
-            val delivered = try {
-                Channel.open(endpoint, mac.pin, identity, newSocket).let { channel ->
-                    channel.useCancellable {
-                        try {
-                            hello(channel, Intent.SESSION)
-                            channel.send(Envelope.of(MessageType.UNPAIR, Empty()))
-                            channel.expect(MessageType.UNPAIR_ACK)
-                            true
-                        } catch (e: PeerError) { e.code == ErrorCode.NOT_PAIRED } finally { channel.close() }
-                    }
-                }
-            } catch (_: IOException) { false }
-            if (delivered) {
-                saveTrust { it.copy(owedUnpair = it.owedUnpair.filter { o -> o.fingerprint != mac.fingerprint }) }
-                return
+        val channel = Channel.race(candidates(mac), mac.pin, identity, newSocket).winner ?: return
+        val delivered = try {
+            channel.useCancellable {
+                try {
+                    hello(channel, Intent.SESSION)
+                    channel.send(Envelope.of(MessageType.UNPAIR, Empty()))
+                    // Whatever the Mac says first when a session begins comes before its answer.
+                    withTimeoutOrNull(10_000) {
+                        while (true) {
+                            val message = channel.receive(10_000)
+                            when (message.knownType) {
+                                MessageType.UNPAIR_ACK -> break
+                                MessageType.ERROR -> message.payloadOrFail<ErrorPayload>().let { throw PeerError(it.code, it.message, it) }
+                                else -> Unit
+                            }
+                        }
+                        true
+                    } == true
+                } catch (e: PeerError) { e.code == ErrorCode.NOT_PAIRED } finally { channel.close() }
             }
-        }
+        } catch (_: IOException) { false }
+        if (delivered) saveTrust { it.copy(owedUnpair = it.owedUnpair.filter { o -> o.fingerprint != mac.fingerprint }) }
     }
 
     // Pairing
@@ -492,6 +556,9 @@ class LinkManager(
                     else -> "Could not reach ${payload.name}. Both seem to be on the same network, but it may keep devices apart, as guest Wi-Fi " +
                         "often does. Also check that a VPN isn't blocking local connections."
                 })
+            } catch (e: Exception) {
+                log.add(Event.PAIRING_FAILED, Key.ERROR of e)
+                Pairing.Failed("Something went wrong on this phone. Show a new code on the Mac, then scan again.")
             }
             pairing = null
             _state.update { it.copy(pairing = result) }
@@ -515,11 +582,9 @@ class LinkManager(
     }
 
     private suspend fun doPair(payload: PairingPayload) {
-        val endpoints = (payload.endpoints + listOfNotNull(discovered[payload.mac.serviceTag])).distinct()
-        var failure: IOException = IOException("No address")
-        val channel = endpoints.firstNotNullOfOrNull { endpoint ->
-            try { Channel.open(endpoint, payload.mac, identity, newSocket) } catch (e: IOException) { failure = e; null }
-        } ?: throw failure
+        val race = Channel.race((payload.endpoints + listOfNotNull(found(payload.mac))).distinct(), payload.mac, identity, newSocket)
+        // A wrong key says more than an address that didn't answer.
+        val channel = race.winner ?: throw race.failures.firstOrNull { it is SSLException } ?: race.failures.lastOrNull() ?: IOException("No address")
         channel.useCancellable {
             hello(channel, Intent.PAIR)
             val secrets = PairingSecrets(payload.secret, payload.mac, identity.fingerprint)
@@ -575,6 +640,7 @@ class LinkManager(
 
     private companion object {
         const val CHECK_MS = 6_000L
+        const val MAX_FOUND = 8
         /** A Mac that said goodbye will be away for a while, so skip the shortest waits. */
         const val AFTER_FAREWELL = 4
         val LIKELY_NEAR = setOf(Why.NO_ANSWER, Why.NOT_RUNNING, Why.MAC_ASLEEP, Why.MAC_QUIT)

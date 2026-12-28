@@ -286,7 +286,8 @@
       "example": {
         "text": "copied text",
         "origin": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
-        "hash": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+        "hash": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+        "asked": true
       }
     },
     {
@@ -333,7 +334,8 @@
         "bluetooth": true,
         "mobile": "on",
         "carrier": "Example Mobile",
-        "mobileBars": 3
+        "mobileBars": 3,
+        "blocked": ["photo_originals", "ring"]
       }
     },
     {
@@ -421,7 +423,8 @@
         "transferId": "0f8fad5b-d9cb-469f-a165-70867728950e",
         "name": "report.pdf",
         "size": 123456,
-        "mimeType": "application/pdf"
+        "mimeType": "application/pdf",
+        "resume": true
       }
     },
     {
@@ -430,7 +433,9 @@
       "status": "implemented",
       "reply": true,
       "example": {
-        "transferId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+        "transferId": "0f8fad5b-d9cb-469f-a165-70867728950e",
+        "offset": 65536,
+        "sha256": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
       }
     },
     {
