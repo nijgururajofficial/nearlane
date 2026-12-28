@@ -157,7 +157,9 @@ class InteropTest : WithMacHost() {
         mac.tell("clip last")
         assertEquals("A clip the phone already has is not applied again", "clip last", phone.next())
 
-        mac.tell("pause")
+        // The Mac handles these in order, so once the clip arrives, the pause is in effect.
+        mac.tell("pause"); mac.tell("clip after pausing")
+        assertEquals("clip after pausing", phone.next())
         assertEquals(SendResult.PAUSED, phone.tools.sendClipboard("while paused", false))
         mac.tell("resume")
         phone.tools.setClipboardPaused(true)

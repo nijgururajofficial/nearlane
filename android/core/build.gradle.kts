@@ -32,5 +32,8 @@ tasks.test {
         systemProperty("testHost", host)
         outputs.upToDateWhen { false }
     }
-    testLogging { events("passed", "failed", "skipped"); showStandardStreams = host != null }
+    testLogging {
+        events("passed", "failed", "skipped"); showStandardStreams = host != null
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
 }
